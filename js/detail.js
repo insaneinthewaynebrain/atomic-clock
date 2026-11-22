@@ -7,7 +7,7 @@ import { fillImg, addFile, deletePhoto, photoUrl } from './photos.js';
 import { getWatch, faceEl, money, movementLabel, openWatchEditor, removeWatch, openPhotoViewer, cardLines, openSaleQr, SELLER_TYPES } from './collection.js';
 import { accuracyCard } from './accuracyui.js';
 import { featuresOf, featureLabel, categoryLabel, valueInfo, serviceInfo, HOW_ACQUIRED, WHY_BOUGHT } from './model.js';
-import { galleryGrid, recentPhotos } from './galleries.js';
+import { galleryGrid } from './galleries.js';
 import { miniMap } from './mapview.js';
 import { wristPanel } from './wrist.js';
 import { insSection } from './watchdocs.js';
@@ -34,13 +34,14 @@ export function openPage(w) {
   const target = '#collection/' + w.id;
   if (location.hash !== target) history.replaceState(null, '', target);
   $('watch-page').scrollTop = 0;
-  if (!matchMedia('(min-width: 900px)').matches) window.scrollTo(0, 0);
+  window.scrollTo(0, 0);
   document.querySelectorAll('.slot.selected, .watch-card.selected').forEach((n) => n.classList.remove('selected'));
   document.querySelector(`[data-wid="${w.id}"]`)?.classList.add('selected');
 }
 
 export function closePage() {
   currentId = null;
+  clearInterval(slideTimer);
   document.body.classList.remove('page-open');
   const p = $('watch-page'); if (p) { p.hidden = true; p.innerHTML = ''; }
   if (location.hash.startsWith('#collection/')) history.replaceState(null, '', '#collection');
@@ -49,31 +50,49 @@ export function closePage() {
 
 const card = (title, ...kids) => el('section', { class: 'pg-card' }, title ? el('h2', { class: 'pg-h' }, title) : null, ...kids);
 
-/* ---------- 1. Hero ---------- */
+/* ---------- 1. Slideshow + name ---------- */
+// One photo at a time, fading to the next every few seconds: the face picture, its own photos, then gallery photos.
+let slideTimer = null;
+function slideIds(w) {
+  const meta = w.photoMeta || {};
+  const gal = (w.galleryList || []).filter((g) => g.id !== 'insurance').flatMap((g) => g.photoIds)
+    .sort((a, b) => (meta[b]?.taken || 0) - (meta[a]?.taken || 0));
+  return [...new Set([w.face, ...(w.photos || []), ...gal].filter(Boolean))].slice(0, 30);
+}
+function slideshow(w) {
+  clearInterval(slideTimer);
+  const ids = slideIds(w);
+  const box = el('div', { class: 'slides' + (ids.length ? '' : ' empty') });
+  if (!ids.length) { box.append(faceEl(w, 'full', 'face-slide')); return box; }
+  let i = 0;
+  const imgs = ids.map((id, k) => { const im = el('img', { class: 'slide' + (k === 0 ? ' on' : ''), alt: '', decoding: 'async' }); if (k < 2) fillImg(im, id, 'full'); return im; });
+  box.append(...imgs);
+  box.addEventListener('click', () => openPhotoViewer(ids, i));
+  if (ids.length > 1) {
+    const dots = el('div', { class: 'slide-dots' }, ids.map((_, k) => el('i', { class: k === 0 ? 'on' : '' })));
+    box.append(dots);
+    slideTimer = setInterval(() => {
+      if (!box.isConnected) { clearInterval(slideTimer); return; }
+      if (document.hidden) return;
+      imgs[i].classList.remove('on'); dots.children[i].classList.remove('on');
+      i = (i + 1) % ids.length;
+      imgs[i].classList.add('on'); dots.children[i].classList.add('on');
+      const nxt = imgs[(i + 1) % ids.length];
+      if (!nxt.src) fillImg(nxt, ids[(i + 1) % ids.length], 'full');   // load one ahead
+    }, 4500);
+  }
+  return box;
+}
 function hero(w) {
-  const photo = faceEl(w, 'full', 'face-hero');
-  const ids = [w.face, ...(w.photos || [])].filter(Boolean);
-  if (ids.length) photo.addEventListener('click', () => openPhotoViewer(ids, 0));
   const status = cardLines.map((f) => f(w)).find(Boolean);
-  const modelNo = w.reference;
   return el('div', { class: 'pg-hero' },
-    photo,
+    slideshow(w),
     el('div', { class: 'pg-hero-text' },
       w.brand ? el('div', { class: 'pg-brand' }, w.brand) : null,
       el('h1', { class: 'pg-model' }, w.model || w.name),
-      modelNo ? el('div', { class: 'pg-ref' }, 'Ref. ', el('b', {}, modelNo)) : null,
+      w.reference ? el('div', { class: 'pg-ref' }, 'Ref. ', el('b', {}, w.reference)) : null,
       w.nickname ? el('div', { class: 'pg-nick' }, `“${w.nickname}”`) : null,
       status ? el('div', { class: 'pg-status ' + (status.cls || '') }, status.text) : null));
-}
-
-/* ---------- 2. Three newest photos ---------- */
-function recent(w) {
-  const ids = recentPhotos(w, 3);
-  if (!ids.length) return null;
-  return el('div', { class: 'pg-recent n' + ids.length }, ids.map((id, i) => {
-    const img = el('img', { alt: '', loading: 'lazy' }); fillImg(img, id, 'full');
-    return el('button', { type: 'button', class: 'pg-recent-ph', onclick: () => openPhotoViewer(ids, i) }, img);
-  }));
 }
 
 /* ---------- 4. Time worn ---------- */
@@ -222,23 +241,29 @@ function serialEl(w) {
   const v = el('button', { type: 'button', class: 'link-btn serial', onclick: () => { v.textContent = v.textContent.startsWith('•') ? w.serial : '•••••• (tap to show)'; } }, '•••••• (tap to show)');
   return el('div', { class: 'fact' }, el('span', { class: 'fact-k' }, 'Serial number'), v);
 }
+const DETAIL_KEYS = ['year', 'movement', 'calibre', 'jewels', 'bph', 'powerReserve', 'caseSize', 'caseMaterial', 'thickness', 'lugWidth',
+  'waterResistance', 'crystal', 'dial', 'strap', 'purchaseDate', 'purchasePrice', 'boughtFrom', 'condition', 'serial', 'notes'];
+const hasDetails = (w) => DETAIL_KEYS.some((k) => w[k] != null && w[k] !== '') || featuresOf(w).length > 0 || (w.categories || []).length > 0;
+function promptCard(title, text, onclick) {
+  return el('button', { type: 'button', class: 'pg-card pg-prompt', onclick },
+    el('span', { class: 'pg-h' }, title), el('span', { class: 'pg-prompt-t' }, text), el('span', { class: 'pg-prompt-go', 'aria-hidden': 'true' }, '›'));
+}
 function details(w) {
+  if (!hasDetails(w)) return promptCard('Details', 'Click here to add details about your watch', () => openWatchEditor(w));
   const feats = featuresOf(w), cats = w.categories || [];
-  const det = el('details', { class: 'pg-card pg-drop' }, el('summary', { class: 'pg-h' }, 'Details'),
+  return card('Details',
     el('div', { class: 'facts' },
-      kv('Brand', w.brand), kv('Model name', w.model), kv('Model number', w.reference), serialEl(w), kv('Year made', w.year),
+      kv('Model name', w.model), kv('Model number', w.reference), serialEl(w), kv('Year made', w.year),
       kv('Movement', [movementLabel(w.movement), w.calibre].filter(Boolean).join(' · ')), kv('Jewels', w.jewels),
       kv('Beats per hour', w.bph ? `${Number(w.bph).toLocaleString('en-GB')} vph` : null), kv('Power reserve', w.powerReserve ? `${w.powerReserve} h` : null),
-      kv('Case size', w.caseSize ? `${w.caseSize} mm` : null), kv('Case material', w.caseMaterial), kv('Thickness', w.thickness ? `${w.thickness} mm` : null),
-      kv('Lug width', w.lugWidth ? `${w.lugWidth} mm` : null), kv('Water resistance', w.waterResistance), kv('Crystal', w.crystal), kv('Dial', w.dial),
-      kv('Strap / bracelet', w.strap), kv('Purchase date', w.purchaseDate ? fmtD(w.purchaseDate) : null), kv('Purchase price', w.purchasePrice != null ? money(w.purchasePrice) : null),
-      kv('Bought from', [w.boughtFrom, (SELLER_TYPES.find((x) => x[0] === w.sellerType) || [])[1]].filter(Boolean).join(' · ')),
+      kv('Case', [w.caseSize ? `${w.caseSize} mm` : null, w.caseMaterial, w.thickness ? `${w.thickness} mm thick` : null].filter(Boolean).join(' · ')),
+      kv('Water resistance', w.waterResistance), kv('Crystal', w.crystal), kv('Dial', w.dial), kv('Strap / bracelet', w.strap),
+      kv('Bought', [w.purchaseDate ? fmtD(w.purchaseDate) : null, w.purchasePrice != null ? money(w.purchasePrice) : null, w.boughtFrom].filter(Boolean).join(' · ')),
       kv('Box & papers', w.box || w.papers ? [w.box ? 'Box' : null, w.papers ? 'Papers' : null].filter(Boolean).join(' + ') : null), kv('Condition', w.condition)),
-    feats.length ? el('div', { class: 'tagset' }, el('div', { class: 'eyebrow' }, 'Features'), el('div', { class: 'chips' }, feats.map((f) => el('span', { class: 'chip-tag' }, featureLabel(d(), f))))) : null,
-    cats.length ? el('div', { class: 'tagset' }, el('div', { class: 'eyebrow' }, 'Categories'), el('div', { class: 'chips' }, cats.map((c) => el('span', { class: 'chip-tag cat' }, categoryLabel(d(), c))))) : null,
+    feats.length ? el('div', { class: 'tagset' }, el('div', { class: 'chips' }, feats.map((f) => el('span', { class: 'chip-tag' }, featureLabel(d(), f))))) : null,
+    cats.length ? el('div', { class: 'tagset' }, el('div', { class: 'chips' }, cats.map((c) => el('span', { class: 'chip-tag cat' }, categoryLabel(d(), c))))) : null,
     w.notes ? el('p', { class: 'notes' }, w.notes) : null,
-    el('button', { type: 'button', class: 'btn sm', onclick: () => openWatchEditor(w) }, '✎ Edit details'));
-  return det;
+    el('button', { type: 'button', class: 'link-btn', onclick: () => openWatchEditor(w) }, 'Change details'));
 }
 
 /* ---------- 10. Sentimental ---------- */
@@ -252,48 +277,103 @@ function sentimental(w) {
 }
 
 /* ---------- 11. Insurance ---------- */
-function insurance(w) {
-  const box = card('Insurance');
-  box.append(el('div', { class: 'facts' }, kv('Model number', w.reference || 'Not recorded'), serialEl(w) || kv('Serial number', 'Not recorded — add it in Details'),
-    kv('Latest value', valueInfo(w).latest ? money(valueInfo(w).latest.value) : 'Not recorded')));
-  const ins = insSection(w, { docButtons: false });
-  if (ins) box.append(ins);
-  // Documents (PDF or images): policy, valuation, receipt…
+// The details insurers usually ask for (UK watch / jewellery schedules): identity, condition, proof of ownership,
+// a current valuation and the policy itself. Shared watch fields (serial, reference…) are the same as in Details.
+const INS_FIELDS = [
+  ['serial', 'Serial number', 'w'], ['reference', 'Model / reference number', 'w'], ['year', 'Year made', 'w', 'number'],
+  ['caseMaterial', 'Case material', 'w'], ['dial', 'Dial', 'w'], ['strap', 'Strap / bracelet', 'w'],
+  ['marks', 'Distinguishing marks or engravings', 'i', 'textarea'],
+  ['purchaseDate', 'Purchase date', 'w', 'date'], ['purchasePrice', 'Purchase price', 'w', 'number'], ['boughtFrom', 'Where bought', 'w'],
+  ['valueAmount', 'Latest valuation', 'i', 'number'], ['valueDate', 'Valuation date', 'i', 'date'], ['valuer', 'Valued by', 'i'],
+  ['insurer', 'Insurer', 'i'], ['policyNo', 'Policy number', 'i'], ['sumInsured', 'Sum insured', 'i', 'number'], ['renewal', 'Renewal date', 'i', 'date'],
+];
+const insVal = (w, [k, , where]) => (where === 'w' ? w[k] : (w.insurance || {})[k]);
+const insFilled = (w) => Object.values(w.insurance || {}).some((v) => v != null && v !== '') || Object.keys(w.insPhotos || {}).length > 0 || (w.insDocs || []).length > 0;
+
+function editInsurance(w) {
+  const inputs = INS_FIELDS.map((f) => {
+    const [k, label, , type] = f, v = insVal(w, f);
+    const inp = type === 'textarea' ? el('textarea', { class: 'input', rows: 2 }, v || '')
+      : el('input', { class: 'input', type: type === 'date' ? 'date' : 'text', inputmode: type === 'number' ? 'decimal' : null, value: v == null ? '' : String(v) });
+    return [f, el('label', { class: 'field' }, el('span', {}, label), inp), inp];
+  });
+  const photos = insSection(w, { docButtons: false });
   const fileIn = el('input', { type: 'file', accept: 'application/pdf,image/*', multiple: true, hidden: true });
+  const docs = el('p', { class: 'muted small' }, `${(w.insDocs || []).length} document${(w.insDocs || []).length === 1 ? '' : 's'} attached`);
   fileIn.addEventListener('change', async () => {
     for (const f of [...fileIn.files]) {
-      try { const id = await addFile(f); (w.insDocs ||= []).push({ id: store.uid(), photoId: id, name: f.name || 'Document', type: f.type, added: Date.now() }); }
-      catch (e) { toast(e.message || 'Could not add that file'); }
+      try { const id = await addFile(f); (w.insDocs ||= []).push({ id: store.uid(), photoId: id, name: f.name || 'Document', type: f.type, added: Date.now() }); } catch (e) { toast(e.message || 'Could not add that file'); }
     }
-    fileIn.value = ''; store.save(); render();
+    fileIn.value = ''; store.save(); docs.textContent = `${w.insDocs.length} document${w.insDocs.length === 1 ? '' : 's'} attached`;
   });
-  box.append(el('h3', { class: 'sub-title' }, 'Documents'),
-    (w.insDocs || []).length ? el('div', { class: 'doc-list' }, w.insDocs.map((doc) => el('div', { class: 'doc-row' },
-      el('button', { type: 'button', class: 'link-btn', onclick: async () => { const u = await photoUrl(doc.photoId, 'full'); if (u) window.open(u, '_blank'); } }, (doc.type || '').includes('pdf') ? '📄 ' : '🖼️ ', doc.name),
-      el('span', { class: 'muted small' }, fmtD(doc.added)),
-      el('button', { type: 'button', class: 'icon-btn sm danger', 'aria-label': `Remove ${doc.name}`, onclick: async () => {
-        if (!(await confirmModal(`Remove ${doc.name}?`, '', 'Remove', true))) return;
-        w.insDocs = w.insDocs.filter((x) => x !== doc); deletePhoto(doc.photoId).catch(() => {}); store.save(); render();
-      } }, '×')))) : el('p', { class: 'muted small' }, 'Policy, valuation certificate, receipt — PDFs or photos.'),
-    el('button', { type: 'button', class: 'btn sm', onclick: () => fileIn.click() }, '＋ Add a document'), fileIn);
-  return box;
+  openModal({
+    title: 'Insurance', className: 'tall',
+    content: [el('p', { class: 'muted small' }, 'What insurers usually ask for after a theft or loss. Fill in what you have.'),
+      el('div', { class: 'ins-form' }, inputs.map((x) => x[1])),
+      photos,
+      el('h3', { class: 'sub-title' }, 'Documents'), el('p', { class: 'muted small' }, 'Receipt, valuation certificate, policy schedule — PDF or photo.'),
+      docs, el('button', { type: 'button', class: 'btn sm', onclick: () => fileIn.click() }, '＋ Add a document'), fileIn],
+    actions: [{ label: 'Cancel' }, { label: 'Save', kind: 'primary', onClick: () => {
+      const ins = { ...(w.insurance || {}) };
+      for (const [[k, , where, type], , inp] of inputs) {
+        let v = inp.value.trim();
+        if (type === 'number') v = v === '' ? null : Number(v.replace(/[£$€,\s]/g, ''));
+        if (v === '') v = null;
+        if (where === 'w') w[k] = v; else ins[k] = v;
+      }
+      w.insurance = ins; store.save(); store.emit('watches'); toast('Insurance details saved');
+    } }],
+    onClose: () => render(),
+  });
 }
 
-/* ---------- 12. Buttons ---------- */
+function insurance(w) {
+  const text = 'Add photos and industry standard data to help protect you in the event of theft or loss';
+  if (!insFilled(w)) return promptCard('Insurance', text, () => editInsurance(w));
+  const ins = w.insurance || {};
+  const nPhotos = Object.keys(w.insPhotos || {}).length;
+  return el('details', { class: 'pg-card pg-drop' }, el('summary', { class: 'pg-h' }, 'Insurance'),
+    el('div', { class: 'facts' },
+      serialEl(w) || kv('Serial number', 'Not recorded'), kv('Model number', w.reference),
+      kv('Valuation', ins.valueAmount != null ? `${money(ins.valueAmount)}${ins.valueDate ? ` · ${fmtD(ins.valueDate)}` : ''}${ins.valuer ? ` · ${ins.valuer}` : ''}` : null),
+      kv('Policy', [ins.insurer, ins.policyNo].filter(Boolean).join(' · ')), kv('Sum insured', ins.sumInsured != null ? money(ins.sumInsured) : null),
+      kv('Renewal', ins.renewal ? fmtD(ins.renewal) : null), kv('Marks', ins.marks),
+      kv('Photos & documents', `${nPhotos} photo${nPhotos === 1 ? '' : 's'} · ${(w.insDocs || []).length} document${(w.insDocs || []).length === 1 ? '' : 's'}`)),
+    el('div', { class: 'acc-btns' },
+      el('button', { type: 'button', class: 'btn sm', onclick: () => editInsurance(w) }, 'Update insurance'),
+      el('button', { type: 'button', class: 'btn sm primary', onclick: () => import('./pdf.js').then((m) => m.insurancePdf(w)) }, 'Insurance PDF')));
+}
+
+/* ---------- 12. Bottom of the page ---------- */
+// For-sale QR, Mark as sold and Edit are hidden for now (openSaleQr / openWatchEditor still exist to bring back).
+function removeChoice(w) {
+  openModal({
+    title: `Remove ${w.name}?`,
+    content: el('p', { class: 'small' }, 'Mark it as sold to keep its photos and history in Past watches, or delete it for good.'),
+    actions: [
+      { label: 'Delete permanently', kind: 'danger', onClick: () => { setTimeout(async () => {
+        if (await confirmModal(`Delete ${w.name} permanently?`, 'Its photos, readings and history are removed. This can’t be undone.', 'Delete', true)) { await removeWatch(w); closePage(); toast('Deleted'); }
+      }, 0); } },
+      { label: 'Mark as sold', kind: 'primary', onClick: () => {
+        w.status = 'sold'; if (!w.soldDate) w.soldDate = new Date().toISOString().slice(0, 10);
+        for (const e of d().wear || []) if (e.watchId === w.id && !e.off) e.off = Date.now();
+        store.save(); store.emit('watches'); toast(`${w.name} moved to Past watches`);
+      } },
+    ],
+  });
+}
+
 function buttons(w) {
-  const big = (icon, title, sub, fn) => el('button', { type: 'button', class: 'big-btn', onclick: fn },
-    el('span', { class: 'big-btn-i' }, icon), el('span', {}, el('span', { class: 'big-btn-t' }, title), el('span', { class: 'big-btn-s' }, sub)));
+  const owned = (w.status || 'owned') === 'owned';
   return el('div', { class: 'pg-buttons' },
-    big('🛡️', 'Insurance', 'Create a PDF to send to your insurer', () => import('./pdf.js').then((m) => m.insurancePdf(w))),
-    big('📖', 'Create a photo album', 'Everything about this watch, ready to print', () => import('./pdf.js').then((m) => m.photoAlbum(w))),
-    el('div', { class: 'pg-minor' },
-      el('button', { type: 'button', class: 'btn sm', onclick: () => openWatchEditor(w) }, '✎ Edit'),
-      w.status === 'owned' ? el('button', { type: 'button', class: 'btn sm', onclick: () => openSaleQr(w) }, '🏷️ For-sale QR') : null,
-      w.status === 'owned' ? el('button', { type: 'button', class: 'btn sm', onclick: () => openWatchEditor(w, { status: 'sold' }) }, 'Mark as sold')
-        : el('button', { type: 'button', class: 'btn sm', onclick: () => { w.status = 'owned'; if (!w.purchaseDate) w.purchaseDate = new Date().toISOString().slice(0, 10); store.save(); store.emit('watches'); toast('Moved to your Watch Box'); } }, 'Move to Watch Box'),
-      el('button', { type: 'button', class: 'btn sm danger', onclick: async () => {
-        if (await confirmModal(`Delete “${w.name}”?`, 'This removes the watch, its photos and all its readings.', 'Delete', true)) { await removeWatch(w); closePage(); toast('Deleted'); }
-      } }, 'Delete')));
+    el('button', { type: 'button', class: 'big-btn', onclick: () => import('./pdf.js').then((m) => m.photoAlbum(w)) },
+      el('span', { class: 'big-btn-i' }, '📖'), el('span', {}, el('span', { class: 'big-btn-t' }, 'Create a photo album'), el('span', { class: 'big-btn-s' }, 'Everything about this watch, ready to print'))),
+    owned ? el('button', { type: 'button', class: 'btn wide danger', onclick: () => removeChoice(w) }, 'Delete this watch from your collection')
+      : el('div', { class: 'acc-btns' },
+        el('button', { type: 'button', class: 'btn sm', onclick: () => { w.status = 'owned'; store.save(); store.emit('watches'); toast('Back in your Watch Box'); } }, 'Back to Watch Box'),
+        el('button', { type: 'button', class: 'btn sm danger', onclick: async () => {
+          if (await confirmModal(`Delete ${w.name} permanently?`, 'This can’t be undone.', 'Delete', true)) { await removeWatch(w); closePage(); toast('Deleted'); }
+        } }, 'Delete permanently')));
 }
 
 /* ---------- The page ---------- */
@@ -306,11 +386,8 @@ export function render() {
   const owned = (w.status || 'owned') === 'owned';
   const refresh = () => render();
   const kids = [
-    el('div', { class: 'pg-bar' },
-      el('button', { type: 'button', class: 'back-btn pg-back', onclick: closePage }, '‹ Watch Box'),
-      el('button', { type: 'button', class: 'icon-btn sm', 'aria-label': 'Edit watch', onclick: () => openWatchEditor(w) }, '✎')),
+    el('div', { class: 'pg-bar' }, el('button', { type: 'button', class: 'back-btn pg-back', onclick: closePage }, '‹ Watch Box')),
     hero(w),
-    recent(w),
   ];
   if (owned) {
     kids.push(card('Accuracy', accuracyCard(w, { onOpen: (what) => {
@@ -318,11 +395,13 @@ export function render() {
       else refresh();
     } })));
     kids.push(timeWorn(w));
+  }
+  kids.push(card('Galleries', galleryGrid(w, refresh)));
+  if (owned) {
     kids.push(card('Where it’s been', miniMap(w, refresh)));
     kids.push(service(w));
   }
   kids.push(value(w));
-  kids.push(card('Galleries', galleryGrid(w, refresh)));
   kids.push(details(w), sentimental(w));
   if (owned) kids.push(insurance(w));
   kids.push(buttons(w));
@@ -332,6 +411,4 @@ export function render() {
 export function initDetail() {
   store.on('watches', () => { if (currentId) render(); });
   store.on('wear', () => { if (currentId) render(); });
-  window.addEventListener('resize', () => document.body.classList.toggle('wide-split', matchMedia('(min-width: 900px)').matches));
-  document.body.classList.toggle('wide-split', matchMedia('(min-width: 900px)').matches);
 }

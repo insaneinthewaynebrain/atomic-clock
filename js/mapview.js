@@ -2,7 +2,10 @@
 // and a full-screen map you can zoom and pan; tap a pin to see the photos taken there.
 // The map is an offline world outline (Natural Earth, country level) — no map service, no tracking.
 import * as store from './store.js';
-import { el, openModal, confirmModal, placeSearchModal, placeLabel, toast } from './ui.js';
+import { el, openModal, confirmModal, placeSearchModal, placeLabel, toast, searchPlaces } from './ui.js';
+import { readExif } from './exif.js';
+import { addToGallery } from './galleries.js';
+import { nearestTown } from './weather.js';
 import { fillImg } from './photos.js';
 import { getWatch, openPhotoViewer } from './collection.js';
 import { placesOf } from './model.js';
@@ -71,15 +74,15 @@ export function miniMap(w, onChange) {
     svgMap(places, fitBox(places), { route: true }),
     el('span', { class: 'map-expand' }, '⤢'));
   const countries = new Set(places.map((p) => (p.placeName || '').split(', ').pop()).filter(Boolean));
-  box.append(map,
+  box.append(...[map,
     el('div', { class: 'map-stats' },
       el('div', {}, el('div', { class: 'map-big' }, places.length ? fmtKm(distance) : '—'), el('div', { class: 'eyebrow' }, 'Travelled (estimate)')),
       el('div', {}, el('div', { class: 'map-big' }, String(places.length)), el('div', { class: 'eyebrow' }, places.length === 1 ? 'Place' : 'Places')),
       el('div', {}, el('div', { class: 'map-big' }, String(countries.size)), el('div', { class: 'eyebrow' }, countries.size === 1 ? 'Country' : 'Countries'))),
-    places.length ? null : el('p', { class: 'muted small' }, 'Add places, or photos with a location to “Around the world”, and they appear here.'),
+    places.length ? null : el('p', { class: 'muted small' }, 'Tap Add to put a place on the map — with a photo if you have one.'),
     el('div', { class: 'map-actions' },
-      el('button', { type: 'button', class: 'btn sm', onclick: () => addPlace(w, onChange) }, '＋ Add a place'),
-      el('button', { type: 'button', class: 'btn sm', onclick: () => import('./photomatch.js').then((m) => m.matchPhotos(w, onChange)) }, '🖼️ Add photos to the map')));
+      el('button', { type: 'button', class: 'btn sm primary', onclick: () => openAdd(w, onChange) }, '＋ Add'),
+      places.length ? el('button', { type: 'button', class: 'btn sm', onclick: () => import('./globe.js').then((m) => m.openGlobe(w)) }, '🌍 Globe') : null)].filter(Boolean));
   return box;
 }
 
@@ -159,4 +162,67 @@ export function openFullMap(w, onChange = () => {}) {
     el('div', { class: 'map-full-foot muted small' }, 'Tap a pin to see the photos taken there. Distance is the straight-line total between places, in date order.'));
   document.body.append(overlay);
   draw();
+}
+
+/**
+ * One “Add” form for the map: an optional photo, the place and the date. A photo fills in the place and date
+ * from what it recorded (EXIF); otherwise type the place and pick the date.
+ */
+export function openAdd(w, onChange = () => {}) {
+  let file = null, place = null;
+  const today = new Date().toISOString().slice(0, 10);
+  const pic = el('div', { class: 'add-pic' }, el('span', { class: 'muted' }, '📷 Add a photo (optional)'));
+  const fileIn = el('input', { type: 'file', accept: 'image/*', hidden: true });
+  const placeIn = el('input', { type: 'search', class: 'input', placeholder: 'Town or city', autocomplete: 'off', autocapitalize: 'words' });
+  const placeNote = el('div', { class: 'muted small' });
+  const results = el('div', { class: 'results' });
+  const dateIn = el('input', { type: 'date', class: 'input', value: today, max: today });
+  const setPlace = (p, note = '') => { place = p; placeIn.value = p ? p.placeName : ''; placeNote.textContent = note; results.replaceChildren(); };
+  let timer = 0, seq = 0;
+  placeIn.addEventListener('input', () => {
+    place = null; placeNote.textContent = '';
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const q = placeIn.value.trim(), my = ++seq;
+      if (q.length < 2) { results.replaceChildren(); return; }
+      try {
+        const res = await searchPlaces(q);
+        if (my !== seq) return;
+        results.replaceChildren(...res.slice(0, 5).map((p) => el('button', { type: 'button', class: 'result', onclick: () => setPlace({ lat: p.lat, lng: p.lon, placeName: [p.name, placeLabel(p)].filter(Boolean).join(', ') }) },
+          el('div', { class: 'r-name' }, p.name), el('div', { class: 'r-sub' }, placeLabel(p)))));
+      } catch (e) { results.replaceChildren(el('p', { class: 'muted small' }, 'Search needs the internet.')); }
+    }, 350);
+  });
+  fileIn.addEventListener('change', async () => {
+    file = fileIn.files && fileIn.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    pic.replaceChildren(el('img', { src: url, alt: '' }));
+    const ex = await readExif(file).catch(() => ({}));
+    if (ex.taken) dateIn.value = new Date(ex.taken).toISOString().slice(0, 10);
+    if (ex.lat != null) {
+      setPlace({ lat: ex.lat, lng: ex.lon, placeName: `${ex.lat.toFixed(3)}, ${ex.lon.toFixed(3)}` }, '📍 From the photo');
+      nearestTown(ex.lat, ex.lon).then((t) => { if (t.town && place && place.lat === ex.lat) { place.placeName = [t.town, t.region].filter(Boolean).join(', '); placeIn.value = place.placeName; } }).catch(() => {});
+    } else placeNote.textContent = ex.taken ? 'The photo has a date but no location — type the place.' : 'The photo has no date or location — fill them in.';
+  });
+  pic.addEventListener('click', () => fileIn.click());
+  openModal({
+    title: 'Add to the map', className: 'tall',
+    content: [pic, fileIn,
+      el('label', { class: 'field' }, el('span', {}, 'Place'), placeIn), placeNote, results,
+      el('label', { class: 'field' }, el('span', {}, 'Date'), dateIn)],
+    actions: [{ label: 'Cancel' }, { label: 'Save', kind: 'primary', onClick: async () => {
+      if (!place) { toast('Choose a place'); placeIn.focus(); return false; }
+      const x = live(w);
+      const loc = { id: store.uid(), lat: place.lat, lng: place.lng, date: dateIn.value || today, placeName: place.placeName, photoIds: [] };
+      if (file) {
+        try {
+          const id = await addToGallery(x, 'world', file, { extraMeta: { lat: place.lat, lng: place.lng, taken: Date.parse(dateIn.value) || Date.now(), town: place.placeName.split(', ')[0], region: place.placeName.split(', ').slice(1).join(', ') || null } });
+          loc.photoIds.push(id);
+        } catch (e) { toast(e.message || 'Could not add the photo'); }
+      }
+      (x.locations ||= []).push(loc);
+      store.save(); onChange(); toast(`${place.placeName.split(',')[0]} added`);
+    } }],
+  });
 }

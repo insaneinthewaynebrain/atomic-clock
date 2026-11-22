@@ -760,7 +760,7 @@ export function render() {
 
   for (const f of bannerHooks) { const b = f(); if (b) box.append(b); }
 
-  const tabs = el('div', { class: 'seg seg3' }, [['owned', 'Owned'], ['wishlist', 'Wishlist'], ['sold', 'Sold']].map(([v, lab]) =>
+  const tabs = el('div', { class: 'seg seg3' }, [['owned', 'Owned'], ['wishlist', 'Wishlist'], ['sold', 'Past watches']].map(([v, lab]) =>
     el('button', { type: 'button', class: 'seg-btn' + (view.tab === v ? ' active' : ''), onclick: () => { view.tab = v; store.save(); render(); } }, `${lab} (${counts[v]})`)));
   box.append(tabs);
 
@@ -774,7 +774,7 @@ export function render() {
     SORTS.map(([v, lab]) => el('option', { value: v, selected: view.sort === v }, lab)));
   if (list.length) box.append(el('div', { class: 'coll-tools' }, search, sort), filterBar(view, () => render()));
 
-  const addLabel = view.tab === 'wishlist' ? '+ Add to wishlist' : view.tab === 'sold' ? '+ Add a sold watch' : '+ Add a watch';
+  const addLabel = view.tab === 'wishlist' ? '+ Add to wishlist' : view.tab === 'sold' ? '+ Add a past watch' : '+ Add a watch';
   box.append(el('button', { type: 'button', class: 'btn primary wide', onclick: () => addWatch(view.tab) }, addLabel));
 
   const area = el('div', {});
@@ -795,7 +795,7 @@ export function render() {
     const grid = el('div', { class: 'watch-grid' });
     if (!shown.length) {
       grid.append(el('p', { class: 'muted empty-note' }, q ? 'No watches match your search.' :
-        view.tab === 'wishlist' ? 'Nothing on your wishlist yet.' : 'No sold or traded watches yet.'));
+        view.tab === 'wishlist' ? 'Nothing on your wishlist yet.' : 'No past watches yet. Watches you sell or archive appear here.'));
     }
     for (const w of shown) { const c = watchCard(w); if (dimmed && dimmed.has(w.id)) c.classList.add('dim'); grid.append(c); }
     area.append(grid);
@@ -822,11 +822,8 @@ export function showCollection(sub) {
   visible = true; render();
   import('./detail.js').then((m) => {
     if (sub && getWatch(sub)) m.openPage(getWatch(sub));
-    else if (!sub && m.pageOpenId() && !matchMedia('(min-width: 900px)').matches) m.closePage();
-    else if (!sub && !m.pageOpenId() && matchMedia('(min-width: 900px)').matches && !isLocked()) {
-      const first = getWatch(d().selectedWatchId) || ownedWatches()[0];
-      if (first && (first.status || 'owned') === 'owned') m.openPage(first);
-    }
+    else if (!sub && m.pageOpenId()) m.closePage();
+
   });
 }
 export function hideCollection() { visible = false; }

@@ -337,6 +337,32 @@ function boxSection() {
   return wrap;
 }
 
+/* ---------- Plain-text wear summary ---------- */
+// "Worn for 3 days, 4 hours and 12 minutes since 2 Mar" and the stretches it was worn, e.g. "Worn Mon to Wed".
+function dhm(ms) {
+  const m = Math.round(ms / 60000), dd = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mi = m % 60;
+  const parts = [dd ? `${dd} day${dd === 1 ? '' : 's'}` : null, h ? `${h} hour${h === 1 ? '' : 's'}` : null, `${mi} minute${mi === 1 ? '' : 's'}`].filter(Boolean);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+}
+function wearSummary(entries) {
+  const sorted = entries.slice().sort((a, b) => a.on - b.on);
+  const total = sorted.reduce((n, e) => n + ((e.off || Date.now()) - e.on), 0);
+  // Join wear into stretches of consecutive days.
+  const day = (t) => { const x = new Date(t); x.setHours(0, 0, 0, 0); return x.getTime(); };
+  const runs = [];
+  for (const e of sorted) {
+    const a = day(e.on), b = day(e.off || Date.now()), open = !e.off;
+    const last = runs[runs.length - 1];
+    if (last && a <= last.b + DAY) { last.b = Math.max(last.b, b); last.open = last.open || open; } else runs.push({ a, b, open });
+  }
+  const week = Date.now() - 6 * DAY;
+  const name = (t) => new Date(t).toLocaleDateString('en-GB', t >= week ? { weekday: 'short' } : { weekday: 'short', day: 'numeric', month: 'short' });
+  const lines = runs.slice(-4).reverse().map((r) => (r.open ? `Worn ${name(r.a)} to now` : r.a === r.b ? `Worn ${name(r.a)}` : `Worn ${name(r.a)} to ${name(r.b)}`));
+  return el('div', { class: 'wear-text' },
+    el('p', { class: 'small' }, `Worn for ${dhm(total)} since ${fmtDate(sorted[0].on)}.`),
+    el('p', { class: 'muted small' }, lines.join(' · ')));
+}
+
 /* ---------- Each watch's page: its own wrist panel ---------- */
 export function wristPanel(w) {
   if ((w.status || 'owned') !== 'owned') return null;
@@ -377,13 +403,7 @@ export function wristPanel(w) {
       box.append(el('p', { class: 'muted small' }, 'Add the power reserve (Edit → Movement) to see when it will stop.'));
     }
 
-    if (mine.length) {
-      const list = el('div', { class: 'wear-hist' }, mine.slice(0, 5).map((e) => el('button', { type: 'button', class: 'result', onclick: () => { document.getElementById('modal').close(); setTimeout(() => editEntry(e, reopen), 0); } },
-        el('div', { class: 'r-name' }, new Date(e.on).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })),
-        el('div', { class: 'r-sub' }, `${new Date(e.on).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} – ${e.off ? new Date(e.off).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : 'still on'} · tap to edit`))));
-      box.append(list);
-      if (mine.length > 5) box.append(el('p', { class: 'muted small' }, `…and ${mine.length - 5} earlier. See them all in the Watch Box wear calendar.`));
-    }
+    if (mine.length) box.append(wearSummary(mine));
     box.append(el('button', { type: 'button', class: 'link-btn', onclick: () => {
       const on = new Date(); on.setDate(on.getDate() - 1); on.setHours(9, 0, 0, 0);
       document.getElementById('modal').close();

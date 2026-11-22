@@ -58,7 +58,7 @@ export function openGeneral() {
   document.querySelectorAll('.tool-panel').forEach((p) => { p.hidden = true; });
   $('tools-title').textContent = GENERAL.title;
   $('tools-back').hidden = false;
-  $('tools-back').textContent = '‹ Tools';
+  $('tools-back').textContent = '‹ Home';
   renderHome();
   window.scrollTo(0, 0);
   if (tabVisible) history.replaceState(null, '', '#tools/general');
@@ -67,8 +67,13 @@ export function openGeneral() {
 function back() {
   const t = current && TOOLS.find((x) => x.id === current);
   if (t && t.group === 'general') openGeneral();
-  else if (t && t.group === 'accuracy') { goHome(); location.hash = 'clock'; }
-  else goHome();
+  else { closeCurrent(); group = null; location.hash = 'home'; }
+}
+
+/** Top-level tools for the Home screen (the General tile last). */
+export function homeTools() {
+  const hidden = store.get().tools.hidden;
+  return [...TOOLS.filter((t) => !t.group && !(t.hideable !== false && hidden.includes(t.id))), GENERAL];
 }
 
 function customise() {
@@ -101,7 +106,7 @@ export function openTool(id) {
   document.querySelectorAll('.tool-panel').forEach((p) => { p.hidden = p.dataset.tool !== t.panel; });
   $('tools-title').textContent = t.title;
   $('tools-back').hidden = false;
-  $('tools-back').textContent = t.group === 'general' ? '‹ General' : t.group === 'accuracy' ? '‹ Accuracy' : '‹ Tools';
+  $('tools-back').textContent = t.group === 'general' ? '‹ General' : '‹ Home';
   window.scrollTo(0, 0);
   if (t.show) t.show();
   if (location.hash !== '#tools/' + id) history.replaceState(null, '', '#tools/' + id);
@@ -179,7 +184,7 @@ export function showTools(sub) {
   else if (sub && TOOLS.some((t) => t.id === sub)) openTool(sub);
   else if (current) openTool(current);
   else if (group === 'general') openGeneral();
-  else goHome();
+  else location.replace('#home');
 }
 
 export function hideTools() {

@@ -198,6 +198,13 @@ export async function insurancePdf(w0) {
     out.heading('Key details');
     out.rows([['Watch', [w.brand, w.model].filter(Boolean).join(' ') || w.name], ['Model number', w.reference || 'Not recorded'], ['Serial number', w.serial || 'Not recorded'],
       ['Latest value', vi.latest ? `${money(vi.latest.value)} (${fmtD(vi.latest.date)})` : 'Not recorded']]);
+    const ins = w.insurance || {};
+    if (Object.values(ins).some((v) => v != null && v !== '')) {
+      out.heading('Insurance');
+      out.rows([['Insurer', ins.insurer], ['Policy number', ins.policyNo], ['Sum insured', ins.sumInsured != null ? money(ins.sumInsured) : null], ['Renewal date', fmtD(ins.renewal)],
+        ['Latest valuation', ins.valueAmount != null ? `${money(ins.valueAmount)}${ins.valueDate ? ` (${fmtD(ins.valueDate)})` : ''}${ins.valuer ? `, ${ins.valuer}` : ''}` : null],
+        ['Distinguishing marks', ins.marks]]);
+    }
     out.heading('Details');
     out.rows(detailPairs(w, { serial: true }));
     out.heading('Value history');

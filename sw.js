@@ -1,7 +1,7 @@
 // Service worker: keeps the app working offline.
 // Online: always fetch the latest files from the network (so updates show straight away).
 // Offline: use the copies saved here.
-const VERSION = 'v70';
+const VERSION = 'v71';
 const CACHE = 'atomic-clock-' + VERSION;
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
@@ -18,6 +18,8 @@ const SHELL = [
   './js/pdf.js',
   './js/photomatch.js',
   './js/vendor/jspdf.umd.min.js',
+  './js/home.js',
+  './js/globe.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
 ];
 
