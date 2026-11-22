@@ -533,7 +533,7 @@ export function openPhotoViewer(ids, start = 0) {
   openModal({ className: 'viewer', content: [img, count], actions });
 }
 
-/** Opens a watch's page (in the Watch Box tab; beside the list on wide screens). */
+/** Opens a watch's page (in the Watch Box tab, in place of the list). */
 export function openWatchDetail(w) {
   if (!w) return;
   const modal = document.getElementById('modal');

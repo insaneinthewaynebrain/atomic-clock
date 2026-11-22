@@ -1,6 +1,6 @@
 // Each watch's page: one scannable screen, top to bottom —
 // hero · newest photos · accuracy · time worn · map · service · value · galleries · details · sentimental ·
-// insurance · the two PDF buttons. On wide screens it sits beside the Watch Box (two panes).
+// insurance · the two PDF buttons. One scrolling column on every screen.
 import * as store from './store.js';
 import { el, openModal, confirmModal, toast } from './ui.js';
 import { fillImg, addFile, deletePhoto, photoUrl } from './photos.js';
