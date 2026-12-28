@@ -144,12 +144,12 @@ export function accuracyCard(w, { onOpen } = {}) {
       el('div', {}, el('div', { class: 'eyebrow' }, 'Current drift'),
         el('div', { class: 'acc-drift ' + rateClass(a.drift) }, a.drift != null ? fmtRate(a.drift) : '—'),
         el('div', { class: 'muted small' }, a.drift == null ? 'Log two readings, or run the timegrapher'
-          : a.driftFrom === 'timegrapher' ? 'from the latest timegrapher reading' : `since set to zero ${days != null ? (days < 1 ? 'today' : `${Math.round(days)} days ago`) : ''}`)),
+          : a.driftFrom === 'timegrapher' ? 'from the latest timegrapher reading' : `since set to zero ${days != null ? (days < 1 ? 'today' : `${Math.round(days)} day${Math.round(days) === 1 ? '' : 's'} ago`) : ''}`)),
       a.last ? el('div', { class: 'acc-last' }, el('div', { class: 'eyebrow' }, 'Last reading'),
         el('div', {}, a.last.source === 'timegrapher' ? `${fmtRate(a.last.timegrapherData.rate)}` : fmtSecs(a.last.offsetSeconds)),
         el('div', { class: 'muted small' }, new Date(a.last.timestamp).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })), sourceBadge(a.last)) : null),
     trendGraph(w, 'all', { mini: true }),
-    serviceHint(w, a),
+    serviceHint(w, a) || '',   // '' not null: append would print "null"
     el('div', { class: 'acc-btns' },
       el('button', { type: 'button', class: 'btn sm', onclick: () => { setToZero(w); onOpen && onOpen('refresh'); } }, '⓪ Set to zero'),
       el('button', { type: 'button', class: 'btn sm', onclick: () => onOpen && onOpen('check') }, 'Accuracy check ›')));

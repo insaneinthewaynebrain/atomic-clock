@@ -477,7 +477,7 @@ dialog.viewer { width: min(900px, calc(100vw - 16px)); background: #000; }
 .wrist-panel .link-btn { margin-top: 4px; }
 
 /* ================= Stage 3: Accuracy grades ================= */
-.pos-select { margin-top: 8px; font-size: 15px; color: var(--muted); }
+.pos-select { margin-top: 8px; font-size: 16px; color: var(--muted); }
 .grade { margin-top: 12px; }
 .grade-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .grade-badge { font-weight: 800; font-size: 15px; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); min-width: 0; }
@@ -1553,7 +1553,7 @@ body.page-open #tab-collection > .topbar { display: none; }
 .doc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
 .doc-row .link-btn { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; color: var(--text); }
 .pg-buttons { display: flex; flex-direction: column; gap: 10px; }
-.big-btn { display: flex; align-items: center; gap: 14px; text-align: left; padding: 16px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); background: linear-gradient(135deg, var(--surface-2), var(--surface)); }
+.pg-buttons .big-btn { display: flex; align-items: center; gap: 14px; text-align: left; padding: 16px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); background: linear-gradient(135deg, var(--surface-2), var(--surface)); }
 .big-btn-i { font-size: 28px; }
 .big-btn-t { display: block; font-weight: 800; font-size: 17px; }
 .big-btn-s { display: block; font-size: 13px; color: var(--muted); }
@@ -1709,3 +1709,5 @@ dialog::backdrop { background: rgba(5,4,3,.72); backdrop-filter: blur(3px); }
 @media (min-width: 700px) {
   .map-frame { max-width: 520px; margin: 0 auto; }
 }
+.seg.box-tabs { grid-template-columns: auto auto auto; }
+.box-tabs .seg-btn { font-size: 14px; }

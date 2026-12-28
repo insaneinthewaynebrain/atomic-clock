@@ -211,8 +211,8 @@ export async function insurancePdf(w0) {
     out.rows(vi.entries.length ? vi.entries.map((e) => [fmtD(e.date), `${money(e.value)}${e.note ? ` - ${e.note}` : ''}`]) : [['', 'No values recorded']]);
     if ((w.insDocs || []).length) { out.heading('Documents held'); out.rows(w.insDocs.map((x) => [fmtD(x.added), x.name])); }
     // Insurance images: the labelled checklist first, then anything else in the Insurance gallery and image documents.
-    const ins = w.insPhotos || {};
-    const ids = [...INS_SLOTS.filter(([k]) => ins[k]).map(([k, lab]) => [ins[k], lab])];
+    const shots = w.insPhotos || {};
+    const ids = [...INS_SLOTS.filter(([k]) => shots[k]).map(([k, lab]) => [shots[k], lab])];
     const seen = new Set(ids.map((x) => x[0]));
     for (const id of (w.galleryList || []).find((g) => g.id === 'insurance')?.photoIds || []) if (!seen.has(id)) { ids.push([id, w.photoMeta?.[id]?.note || '']); seen.add(id); }
     for (const x of w.insDocs || []) if ((x.type || '').startsWith('image/') && !seen.has(x.photoId)) ids.push([x.photoId, x.name]);

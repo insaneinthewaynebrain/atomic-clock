@@ -109,7 +109,7 @@ export function insSection(w, { docButtons = true } = {}) {
       })),
       docButtons ? el('div', { class: 'doc-btns' },
         el('button', { type: 'button', class: 'btn', onclick: () => openDoc(insurancePdf) }, '📄 Insurance PDF'),
-        el('button', { type: 'button', class: 'btn', onclick: () => openDoc(memoryBook) }, '📖 Memory book PDF')) : null,
+        el('button', { type: 'button', class: 'btn', onclick: () => openDoc(memoryBook) }, '📖 Memory book PDF')) : '',
       fileIn);
   }
   draw();

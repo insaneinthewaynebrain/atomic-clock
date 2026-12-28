@@ -8,7 +8,7 @@ import { captureFace } from './camera.js';
 import { addWatch } from './addwatch.js';
 export { addWatch };
 import { BRANDS, FEATURE_LABELS, chrono24Url } from './watchdb.js';
-import { photoIdsOf, allFeatures, allCategories, featuresOf, FEATURE_GROUPS, HOW_ACQUIRED, WHY_BOUGHT } from './model.js';
+import { migrateWatch, recordValues, photoIdsOf, allFeatures, allCategories, featuresOf, FEATURE_GROUPS, HOW_ACQUIRED, WHY_BOUGHT } from './model.js';
 import { isLocked, padlockTapped, onLockChange, lockEnabled } from './lock.js';
 
 /* ---------- Reference lists ---------- */
@@ -396,10 +396,12 @@ export function openWatchEditor(watch, opts = {}) {
           const face = { face: w.face || null, faceShape: w.face ? w.faceShape : null };
           if (isNew) {
             const nw = { id: store.uid(), runs: [], added: Date.now(), ...vals, status: w.status, photos: w.photos, ...face };
-            d().watches.push(nw);
+            d().watches.push(migrateWatch(nw));      // gives it its galleries, value history and so on straight away
             if (opts.select || nw.status === 'owned') d().selectedWatchId = nw.id;
           } else {
+            const before = { value: watch.value, purchasePrice: watch.purchasePrice, purchaseDate: watch.purchaseDate };
             Object.assign(watch, vals, { status: w.status, photos: w.photos }, face);
+            recordValues(watch, before);
             // Sold or moved to the wishlist while on the wrist: end that wear so it stops counting.
             if (w.status !== 'owned') for (const e of d().wear) if (e.watchId === watch.id && !e.off) e.off = Date.now();
           }
@@ -530,7 +532,7 @@ export function openPhotoViewer(ids, start = 0) {
       { label: '‹ Prev', onClick: () => { i = (i - 1 + ids.length) % ids.length; show(); return false; } },
       { label: 'Next ›', onClick: () => { i = (i + 1) % ids.length; show(); return false; } });
   }
-  openModal({ className: 'viewer', content: [img, count], actions });
+  openModal({ className: 'viewer', stacked: true, content: [img, count], actions });
 }
 
 /** Opens a watch's page (in the Watch Box tab, in place of the list). */
@@ -760,7 +762,7 @@ export function render() {
 
   for (const f of bannerHooks) { const b = f(); if (b) box.append(b); }
 
-  const tabs = el('div', { class: 'seg seg3' }, [['owned', 'Owned'], ['wishlist', 'Wishlist'], ['sold', 'Past watches']].map(([v, lab]) =>
+  const tabs = el('div', { class: 'seg seg3 box-tabs' }, [['owned', 'Owned'], ['wishlist', 'Wishlist'], ['sold', 'Past watches']].map(([v, lab]) =>
     el('button', { type: 'button', class: 'seg-btn' + (view.tab === v ? ' active' : ''), onclick: () => { view.tab = v; store.save(); render(); } }, `${lab} (${counts[v]})`)));
   box.append(tabs);
 

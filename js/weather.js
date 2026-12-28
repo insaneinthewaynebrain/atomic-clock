@@ -145,7 +145,9 @@ async function refresh(force = false) {
     w.cache = { at: Date.now(), place, raw, models };
     store.save();
   } catch (e) {
-    message = e.message || 'Could not load the weather';
+    // Only our own location messages are fit to show; browser and server errors are not.
+    message = /location/i.test(e.message) ? e.message : /limit|429/i.test(e.message) ? 'The free weather service is busy. Please try again later.'
+      : 'Could not load the weather. Check your internet connection.';
     if (/declined|location/i.test(message) && w.mode !== 'place') w.mode = 'declined';
     store.save();
   } finally {
