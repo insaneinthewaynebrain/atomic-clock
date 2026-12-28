@@ -78,6 +78,7 @@ function addYears(dateStr, years) {
   x.setMonth(x.getMonth() + Math.round((years % 1) * 12));
   return x.getTime();
 }
+const agoDays = (t) => { const n = Math.max(0, Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / DAY)); return n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
 const fmtDate = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export function reminders() {
@@ -379,7 +380,7 @@ export function wristPanel(w) {
 
     let status;
     if (cur) status = `On your wrist since ${new Date(cur.on).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })} · ${fmtDuration(Date.now() - cur.on)}`;
-    else if (last) status = `Last worn ${fmtDate(last)} (${Math.max(0, Math.floor((Date.now() - last) / DAY))} days ago)`;
+    else if (last) status = `Last worn ${fmtDate(last)} (${agoDays(last)})`;
     else status = 'Not worn yet';
     box.append(el('div', { class: 'wear-row' },
       el('span', { class: 'pick-dot', style: `background:${colourOf(w.id)}` }),

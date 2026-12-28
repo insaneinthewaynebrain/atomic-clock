@@ -141,6 +141,27 @@ export function migrateWatch(w) {
 /* ---------- Derived values ---------- */
 export const readingsOf = (w) => (w.readings || []).slice().sort((a, b) => a.timestamp - b.timestamp);
 
+/**
+ * Keeps the dated value history in step when the price or value is changed in a form.
+ * `before` is { value, purchasePrice, purchaseDate } from before the change.
+ */
+export function recordValues(w, before) {
+  const vh = (w.valueHistory ||= []);
+  const n = new Date(), p = (x) => String(x).padStart(2, '0');
+  const today = `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`;
+  if (w.purchasePrice !== before.purchasePrice || w.purchaseDate !== before.purchaseDate) {
+    const old = vh.find((x) => x.note === 'Purchase price');
+    if (w.purchasePrice == null) w.valueHistory = vh.filter((x) => x !== old);
+    else if (old) { old.value = Number(w.purchasePrice); if (w.purchaseDate) old.date = w.purchaseDate; }
+    else vh.push({ id: uid(), date: w.purchaseDate || today, value: Number(w.purchasePrice), note: 'Purchase price' });
+  }
+  if (w.value != null && w.value !== before.value) {
+    const same = w.valueHistory.find((x) => x.date === today && x.note === 'Estimate');
+    if (same) same.value = Number(w.value);
+    else w.valueHistory.push({ id: uid(), date: today, value: Number(w.value), note: 'Estimate' });
+  }
+}
+
 /** Latest value entry and the trend across entries. */
 export function valueInfo(w) {
   const vh = (w.valueHistory || []).filter((x) => x.value != null && x.date).slice().sort((a, b) => a.date.localeCompare(b.date));

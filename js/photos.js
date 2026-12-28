@@ -26,8 +26,11 @@ function tx(mode, fn) {
     let result;
     Promise.resolve(fn(st)).then((r) => { result = r; });
     t.oncomplete = () => resolve(result);
-    t.onerror = () => reject(t.error);
-    t.onabort = () => reject(t.error);
+    // The error can be null here, and Safari's own wording means nothing to most people. Private Browsing refuses photos.
+    const fail = (e) => reject(new Error((e.target?.error || t.error)?.name === 'QuotaExceededError' ? 'There isn’t enough space on this phone to save that.'
+      : 'That couldn’t be saved. Photos don’t work in Private Browsing — open the app from your Home Screen.'));
+    t.onerror = fail;
+    t.onabort = fail;
   }));
 }
 

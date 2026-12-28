@@ -2,9 +2,11 @@
 import * as store from './store.js';
 import { el, toast } from './ui.js';
 import { ownedWatches, money, movementLabel } from './collection.js';
+import { featuresOf, featureLabel, categoryLabel } from './model.js';
 import { photoDataUrl } from './photos.js';
 import { shareOrDownload } from './backup.js';
 import { APP_NAME } from './config.js';
+import { isLocked, padlockTapped, onLockChange } from './lock.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -80,7 +82,7 @@ export function showPrintView(html, { title = 'Insurance list', file = `insuranc
 const CSV_COLS = [
   ['status', 'Status'], ['name', 'Name'], ['brand', 'Brand'], ['model', 'Model'], ['reference', 'Reference'], ['year', 'Year made'], ['nickname', 'Nickname'],
   ['movement', 'Movement'], ['calibre', 'Calibre'], ['bph', 'Beats per hour'], ['powerReserve', 'Power reserve (h)'], ['jewels', 'Jewels'],
-  ['fDate', 'Date'], ['fDay', 'Day'], ['fGmt', 'GMT'], ['fChrono', 'Chronograph'], ['fPowerInd', 'Power-reserve indicator'], ['chronometer', 'Chronometer'],
+  ['features', 'Features'], ['categories', 'Categories'], ['caseMaterial', 'Case material'], ['thickness', 'Thickness (mm)'], ['crystal', 'Crystal'], ['dial', 'Dial'],
   ['caseSize', 'Case size (mm)'], ['lugWidth', 'Lug width (mm)'], ['waterResistance', 'Water resistance'], ['strap', 'Strap'],
   ['purchaseDate', 'Purchase date'], ['purchasePrice', 'Purchase price'], ['sellerType', 'Seller type'], ['boughtFrom', 'Bought from'], ['sellerAddress', 'Shop address'], ['sellerContact', 'Shop contact'], ['box', 'Box'], ['papers', 'Papers'],
   ['condition', 'Condition'], ['value', 'Estimated value'], ['targetPrice', 'Target price'], ['soldDate', 'Sold date'], ['soldPrice', 'Sold price'],
@@ -99,7 +101,8 @@ export function buildCsv(includeSerial = true) {
   };
   const lines = [cols.map(([, h]) => h).join(',')];
   for (const w of store.get().watches) {
-    lines.push(cols.map(([k]) => cell(k === 'movement' ? movementLabel(w[k]) || w[k] : k === 'status' ? ({ owned: 'Owned', wishlist: 'Wishlist', sold: 'Sold' }[w.status || 'owned']) : w[k])).join(','));
+    lines.push(cols.map(([k]) => cell(k === 'features' ? featuresOf(w).map((f) => featureLabel(store.get(), f)).join(', ')
+      : k === 'categories' ? (w.categories || []).map((c) => categoryLabel(store.get(), c)).join(', ') : k === 'movement' ? movementLabel(w[k]) || w[k] : k === 'status' ? ({ owned: 'Owned', wishlist: 'Wishlist', sold: 'Sold' }[w.status || 'owned']) : w[k])).join(','));
   }
   return '﻿' + lines.join('\r\n');   // BOM so Excel opens £ correctly
 }
@@ -107,6 +110,12 @@ export function buildCsv(includeSerial = true) {
 /* ---------- Panel ---------- */
 function render() {
   const box = $('tool-insurance-body');
+  if (isLocked()) {      // the list and spreadsheet show the whole collection, serial numbers included
+    box.replaceChildren(el('div', { class: 'card' }, el('h2', { class: 'card-title' }, '🔒 Your Watch Box is locked'),
+      el('p', { class: 'muted' }, 'Unlock it to see the insurance list and spreadsheet.'),
+      el('button', { type: 'button', class: 'btn primary wide', onclick: padlockTapped }, 'Unlock')));
+    return;
+  }
   const d = store.get();
   const owned = ownedWatches();
   const serials = el('input', { type: 'checkbox', class: 'check', checked: true });
@@ -133,5 +142,6 @@ function render() {
 }
 
 export function register({ registerTool }) {
+  onLockChange(() => { $('print-view')?.remove(); render(); });
   registerTool({ id: 'insurance', title: 'Insurance & export', icon: '🛡️', desc: 'PDF list and spreadsheet', panel: 'insurance', show: render, group: 'general', order: 80 });
 }

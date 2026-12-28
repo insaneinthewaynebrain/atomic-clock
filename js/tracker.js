@@ -87,7 +87,7 @@ function gradeBlock(w, st) {
       rows.map((r) => el('div', { class: 'grade-row' },
         el('span', { class: 'grade-mark ' + (r.pass ? 'good' : 'badr') }, r.pass ? '✓' : '✗'),
         el('span', { class: 'grade-name' }, r.name, el('span', { class: 'muted small' }, ` ${fmtRange(r)}`), el('div', { class: 'muted small' }, r.src)))),
-      el('p', { class: 'muted small' }, 'Certification tests are done in a laboratory; your figure is real-world wear, so treat the grade as a guide.')) : null);
+      el('p', { class: 'muted small' }, 'Certification tests are done in a laboratory; your figure is real-world wear, so treat the grade as a guide.')) : '');
   return box;
 }
 
@@ -188,7 +188,7 @@ export function render() {
     box.append(el('h3', { class: 'sub-title' }, 'Rate by position'),
       el('div', { class: 'pos-table' }, pr.map((r) => el('div', { class: 'pos-row' },
         el('span', {}, r.label), el('span', { class: 'pos-rate ' + rateClass(r.rate) }, fmtRate(r.rate)), el('span', { class: 'muted small' }, `${r.n}× · ${fmtDuration(r.days * DAY)}`)))),
-      adv ? el('p', { class: 'advice' }, '💡 ', adv) : null);
+      adv ? el('p', { class: 'advice' }, '💡 ', adv) : '');
   }
 
   box.append(el('button', { type: 'button', class: 'btn wide tg-open', onclick: () => { d.tgWatchId = w.id; store.save(); location.hash = 'tools/timegrapher'; } }, '🎙 Measure with the timegrapher'),

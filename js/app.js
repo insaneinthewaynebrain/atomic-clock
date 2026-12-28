@@ -23,7 +23,7 @@ import { initDetail } from './detail.js';
 import { renderHome } from './home.js';
 import { initBirthdays, checkBirthdays } from './birthday.js';
 
-export const APP_VERSION = '72';
+export const APP_VERSION = '73';
 
 // Feature modules that register their own tabs/tools.
 const EXTRA_MODULES = [wrist, galleries, watchdocs, setting, insurance, timegrapher, alarm];

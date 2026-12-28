@@ -20,8 +20,11 @@ export function el(tag, attrs = {}, ...kids) {
 export const pad = (n, w = 2) => String(n).padStart(w, '0');
 
 /* ---------- Modal ---------- */
-export function openModal({ title, content, actions = [], onClose, className = '' }) {
-  const dlg = document.getElementById('modal');
+// stacked: open on top of the current pop-up (if there is one) instead of replacing it, so a half-filled form is kept.
+export function openModal({ title, content, actions = [], onClose, className = '', stacked = false }) {
+  let dlg = document.getElementById('modal');
+  const onTop = stacked && dlg.open;
+  if (onTop) { dlg = el('dialog'); document.body.append(dlg); }
   if (dlg.open) { dlg.onclose = null; dlg.close(); }
   dlg.innerHTML = '';
   dlg.className = className;
@@ -45,7 +48,7 @@ export function openModal({ title, content, actions = [], onClose, className = '
   }
   dlg.append(box);
   // A replaced modal's close event arrives after the new one has opened: ignore it while the dialog is open again.
-  dlg.onclose = () => { if (dlg.open) return; onClose && onClose(); };
+  dlg.onclose = () => { if (dlg.open) return; if (onTop) dlg.remove(); onClose && onClose(); };
   dlg.onclick = (e) => { if (e.target === dlg) close(); };
   dlg.showModal();
   return { close, body, dlg };
@@ -55,7 +58,7 @@ export function confirmModal(title, message, okLabel = 'OK', danger = false) {
   return new Promise((resolve) => {
     let result = false;
     openModal({
-      title,
+      title, stacked: true,
       content: message ? el('p', {}, message) : null,
       actions: [
         { label: 'Cancel' },

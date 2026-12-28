@@ -38,7 +38,7 @@ function renderHome() {
   const grid = el('div', { class: 'tool-grid' });
   if (group === 'general') {
     for (const t of TOOLS) if (t.group === 'general') grid.append(tile(t, () => openTool(t.id)));
-    home.append(grid);
+    home.append(grid, el('button', { type: 'button', class: 'link-btn center-block', onclick: customise }, 'Show or hide tools'));
     return;
   }
   for (const t of TOOLS) {

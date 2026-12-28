@@ -6,7 +6,7 @@ import { el, openModal, confirmModal, toast } from './ui.js';
 import { fillImg, addFile, deletePhoto, photoUrl } from './photos.js';
 import { getWatch, faceEl, money, movementLabel, openWatchEditor, removeWatch, openPhotoViewer, cardLines, openSaleQr, SELLER_TYPES } from './collection.js';
 import { accuracyCard } from './accuracyui.js';
-import { featuresOf, featureLabel, categoryLabel, valueInfo, serviceInfo, HOW_ACQUIRED, WHY_BOUGHT } from './model.js';
+import { featuresOf, featureLabel, categoryLabel, valueInfo, recordValues, serviceInfo, HOW_ACQUIRED, WHY_BOUGHT } from './model.js';
 import { galleryGrid } from './galleries.js';
 import { miniMap } from './mapview.js';
 import { wristPanel } from './wrist.js';
@@ -315,13 +315,14 @@ function editInsurance(w) {
       docs, el('button', { type: 'button', class: 'btn sm', onclick: () => fileIn.click() }, '＋ Add a document'), fileIn],
     actions: [{ label: 'Cancel' }, { label: 'Save', kind: 'primary', onClick: () => {
       const ins = { ...(w.insurance || {}) };
+      const before = { value: w.value, purchasePrice: w.purchasePrice, purchaseDate: w.purchaseDate };
       for (const [[k, , where, type], , inp] of inputs) {
         let v = inp.value.trim();
         if (type === 'number') v = v === '' ? null : Number(v.replace(/[£$€,\s]/g, ''));
         if (v === '') v = null;
         if (where === 'w') w[k] = v; else ins[k] = v;
       }
-      w.insurance = ins; store.save(); store.emit('watches'); toast('Insurance details saved');
+      w.insurance = ins; recordValues(w, before); store.save(); store.emit('watches'); toast('Insurance details saved');
     } }],
     onClose: () => render(),
   });
@@ -364,13 +365,13 @@ function removeChoice(w) {
 }
 
 function buttons(w) {
-  const owned = (w.status || 'owned') === 'owned';
+  const owned = (w.status || 'owned') === 'owned', wish = w.status === 'wishlist';
   return el('div', { class: 'pg-buttons' },
     el('button', { type: 'button', class: 'big-btn', onclick: () => import('./pdf.js').then((m) => m.photoAlbum(w)) },
       el('span', { class: 'big-btn-i' }, '📖'), el('span', {}, el('span', { class: 'big-btn-t' }, 'Create a photo album'), el('span', { class: 'big-btn-s' }, 'Everything about this watch, ready to print'))),
     owned ? el('button', { type: 'button', class: 'btn wide danger', onclick: () => removeChoice(w) }, 'Delete this watch from your collection')
       : el('div', { class: 'acc-btns' },
-        el('button', { type: 'button', class: 'btn sm', onclick: () => { w.status = 'owned'; store.save(); store.emit('watches'); toast('Back in your Watch Box'); } }, 'Back to Watch Box'),
+        el('button', { type: 'button', class: 'btn sm', onclick: () => { w.status = 'owned'; store.save(); store.emit('watches'); toast(wish ? 'Moved to your Watch Box' : 'Back in your Watch Box'); } }, wish ? 'Move to Watch Box' : 'Back to Watch Box'),
         el('button', { type: 'button', class: 'btn sm danger', onclick: async () => {
           if (await confirmModal(`Delete ${w.name} permanently?`, 'This can’t be undone.', 'Delete', true)) { await removeWatch(w); closePage(); toast('Deleted'); }
         } }, 'Delete permanently')));

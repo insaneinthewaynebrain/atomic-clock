@@ -145,7 +145,7 @@ export function openFullMap(w, onChange = () => {}) {
         if (!(await confirmModal(`Remove ${p.placeName || 'this place'}?`, 'Photos stay in their galleries.', 'Remove', true))) return;
         const ids = new Set(p.manualIds);
         live(w).locations = (live(w).locations || []).filter((l) => !ids.has(l.id)); store.save(); close(); onChange(); openFullMap(w, onChange);
-      } }, 'Remove this place') : null);
+      } }, 'Remove this place') : '');
   }
   const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
