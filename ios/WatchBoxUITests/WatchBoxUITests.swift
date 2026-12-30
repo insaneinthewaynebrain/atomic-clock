@@ -81,7 +81,14 @@ nonisolated final class AlarmTests: AppTestCase {
             picture("alarm-blocked"); settings.tap()
             let prefs = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
             let toggle = prefs.switches.matching(NSPredicate(format: "label CONTAINS[c] 'alarm' OR identifier CONTAINS[c] 'alarm'")).firstMatch
-            see(toggle); picture("settings")
+            if !toggle.waitForExistence(timeout: 4) { // Settings sometimes opens at its front page instead of ours
+                for name in ["Apps", "Watch Box"] {
+                    let row = prefs.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
+                    for _ in 0..<8 where !(row.exists && row.isHittable) { prefs.swipeUp() }
+                    row.tap(); sleep(1)
+                }
+            }
+            picture("settings"); see(toggle)
             (toggle.switches.firstMatch.exists ? toggle.switches.firstMatch : toggle).tap(); sleep(1); picture("settings-on")
             app.activate()
         }
