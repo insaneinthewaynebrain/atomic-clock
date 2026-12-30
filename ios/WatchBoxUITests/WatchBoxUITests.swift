@@ -100,6 +100,6 @@ nonisolated final class AlarmTests: AppTestCase {
         snooze.tap()
         XCTAssertTrue(snooze.waitForNonExistence(timeout: 8)); sleep(2)
         app.launch()
-        see(text("Snooz", in: app)); sleep(1); picture("alarm-snoozed")
+        see(text("Snoozed until", in: app)); sleep(1); picture("alarm-snoozed")
     }
 }

@@ -512,7 +512,7 @@ function alarmRow(a) {
     sunMode ? offText(a.offset || 0) + (a.latest ? `, by ${a.latest}` : '') : null,
     a.light ? `🌅 ${a.lightMin || 30} min light` : null,
     TONE_SHORT[normTone(a.sound)],
-    a.enabled && n ? `in ${inText(n - now())}` : null];
+    a.enabled && n ? (n === a.snoozeAt ? `Snoozed until ${hhmm(n)}` : `in ${inText(n - now())}`) : null];
   return el('div', { class: 'alarm-row' + (a.enabled ? '' : ' off') },
     el('span', { class: 'bank-no' }, a.bank >= 0 ? String(a.bank + 1) : '•'),
     el('button', { type: 'button', class: 'alarm-main', onclick: () => editAlarm(a.bank >= 0 ? a.bank : 0, a) },
@@ -679,6 +679,7 @@ function applyNativeEvents(events) {
     else { a.snoozeAt = null; a.snoozed = false; if (!a.days?.length) a.enabled = false; stopped = { a, at: e.at }; }
   }
   store.save();
+  if (panelOpen) render();
   if (!stopped) return;
   let night = null;
   if (sleep.sleeping()) { stopBedside(true); night = sleep.endSleep({ show: false }); }
