@@ -21,7 +21,7 @@ struct CalendarView: View {
                 Spacer()
                 Button(name(1)) { move(1) }.disabled(isNow).accessibilityLabel("Go to \(name(1))")
             }
-            .frame(minHeight: 44)
+            .buttonStyle(.bordered).buttonBorderShape(.capsule).font(.subheadline).lineLimit(1).frame(minHeight: 44)
             LazyVGrid(columns: Array(repeating: GridItem(spacing: 4), count: 7), spacing: 8) {
                 ForEach((0..<7).map { $0 - 100 }, id: \.self) { Text(cal.veryShortStandaloneWeekdaySymbols[($0 + 100 + cal.firstWeekday - 1) % 7]).font(.caption).opacity(0.7).accessibilityHidden(true) }
                 // One list for the empty squares and the days: two lists numbered from 0 would clash and hide days.
@@ -47,7 +47,7 @@ struct CalendarView: View {
         .navigationTitle("Calendar").navigationBarTitleDisplayMode(.inline)
     }
 
-    private func name(_ by: Int) -> String { Calendar.current.date(byAdding: .month, value: by, to: month)!.formatted(.dateTime.month(.wide)) }
+    private func name(_ by: Int) -> String { Calendar.current.date(byAdding: .month, value: by, to: month)!.formatted(.dateTime.month(.abbreviated)) }
     private func move(_ by: Int) { month = Calendar.current.date(byAdding: .month, value: by, to: month)! }
 
     private func cell(_ day: Date, _ watch: Watch?) -> some View {

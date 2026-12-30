@@ -41,11 +41,11 @@ struct EditWatchView: View {
                     .frame(maxWidth: .infinity)
                 }
                 Section {
-                    TextField("Name", text: $w.name)
-                    TextField("Brand", text: text(\.brand))
-                    TextField("Reference", text: text(\.reference))
-                    TextField("Dial colour", text: text(\.dial))
-                    TextField("Strap or bracelet", text: text(\.strap))
+                    LabeledContent("Name") { TextField("", text: $w.name, prompt: Text("What you call it")).multilineTextAlignment(.trailing).accessibilityLabel("Name") }
+                    field("Brand", \.brand)
+                    field("Reference", \.reference)
+                    field("Dial colour", \.dial)
+                    field("Strap or bracelet", \.strap)
                 } footer: { if photo == nil { Text("Until you add a photo, the drawing uses the dial colour.") } }
                 Section("How it works") {
                     Picker("Movement", selection: $w.movement) {
@@ -62,7 +62,7 @@ struct EditWatchView: View {
                     if let p = w.purchased {
                         DatePicker("Bought on", selection: .init(get: { p.date }, set: { w.purchased = CalendarDay($0, calendar: .current) }), in: ...Date.now, displayedComponents: .date)
                     }
-                    TextField("Bought from", text: text(\.seller))
+                    field("Bought from", \.seller)
                     Toggle("Has its box", isOn: $w.hasBox)
                     Toggle("Has its papers", isOn: $w.hasPapers)
                 }
@@ -109,9 +109,13 @@ struct EditWatchView: View {
     private func text(_ key: WritableKeyPath<Watch, String?>) -> Binding<String> {
         Binding(get: { w[keyPath: key] ?? "" }, set: { w[keyPath: key] = $0.isEmpty ? nil : $0 })
     }
+    /// The label stays put once the box is filled in, so it's always clear what an answer is for.
+    private func field(_ title: String, _ key: WritableKeyPath<Watch, String?>) -> some View {
+        LabeledContent(title) { TextField("", text: text(key), prompt: Text("Add")).multilineTextAlignment(.trailing).accessibilityLabel(title) }
+    }
     private func number(_ title: String, _ key: WritableKeyPath<Watch, Double?>) -> some View {
         LabeledContent(title) {
-            TextField("", value: Binding(get: { w[keyPath: key] }, set: { w[keyPath: key] = $0 }), format: .number).keyboardType(.decimalPad).multilineTextAlignment(.trailing).accessibilityLabel(title)
+            TextField("", value: Binding(get: { w[keyPath: key] }, set: { w[keyPath: key] = $0 }), format: .number, prompt: Text("Add")).keyboardType(.decimalPad).multilineTextAlignment(.trailing).accessibilityLabel(title)
         }
     }
 }
