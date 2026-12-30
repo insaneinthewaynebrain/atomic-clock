@@ -331,7 +331,7 @@ export const MED_TERMS = [
   'These medication timers are reminders only. They are not a medical device and do not give medical advice.',
   'The app does not know which medicines are right for you, the correct dose, how medicines interact, or whether a medicine is out of date or should be taken with food.',
   'You are responsible for reading and following the packet or patient leaflet, and the advice of your doctor or pharmacist. The times shown are worked out only from the numbers you enter.',
-  'Reminders can be missed: the app only rings while it is open on screen, and phones can be muted, locked, flat or switched off. Never rely on it for medicine where a missed or extra dose could cause serious harm.',
+  native ? 'Reminders can be missed: phones can be flat or switched off, and alarms can be turned off in Settings. Never rely on it for medicine where a missed or extra dose could cause serious harm.' : 'Reminders can be missed: the app only rings while it is open on screen, and phones can be muted, locked, flat or switched off. Never rely on it for medicine where a missed or extra dose could cause serious harm.',
   'To the fullest extent permitted by law, the app’s makers accept no responsibility for any harm, loss or consequence arising from its use.',
   'If you think you or someone else has taken too much of a medicine, get medical help straight away (NHS 111, or 999 in an emergency) — even if they feel well.',
 ];

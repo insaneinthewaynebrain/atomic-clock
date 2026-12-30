@@ -75,6 +75,16 @@ nonisolated final class AlarmTests: AppTestCase {
         let alarm: [String: Any] = ["id": "al", "bank": 0, "label": "Wake up", "time": String(format: "%02d:%02d", c.hour!, c.minute!), "days": [Int](), "sound": "medium", "enabled": true, "mode": "time"]
         let app = try open("tools/alarm", extra: ["alarms": [alarm]])
         allow()
+        // The iOS 27 simulator refuses alarms without asking, so switch them on the way a person would.
+        let settings = app.buttons["Open Settings"]
+        if settings.waitForExistence(timeout: 6) {
+            picture("alarm-blocked"); settings.tap()
+            let prefs = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+            let toggle = prefs.switches.matching(NSPredicate(format: "label CONTAINS[c] 'alarm' OR identifier CONTAINS[c] 'alarm'")).firstMatch
+            see(toggle); picture("settings")
+            (toggle.switches.firstMatch.exists ? toggle.switches.firstMatch : toggle).tap(); sleep(1); picture("settings-on")
+            app.activate()
+        }
         see(text("ring even if the phone is locked", in: app)); picture("alarm-allowed")
         XCUIDevice.shared.press(.home)
         sleep(2); app.terminate()

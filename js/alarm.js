@@ -558,8 +558,8 @@ function renderAlarms(box) {
 function nativeNotice() {
   if (native.alarmsOn) return el('div', { class: 'notice' }, el('b', {}, 'Your alarms ring even if the phone is locked or on silent. '),
     'For the sunrise light and sleep listening, use ', el('b', {}, 'Bedside mode'), ' with the phone on charge.');
-  if (native.alarmsDenied) return el('div', { class: 'notice warn' }, el('b', {}, 'Your iPhone is blocking these alarms. '), 'Until you allow them, they only ring while the app is open on screen.',
-    el('button', { type: 'button', class: 'btn sm', onclick: () => native.call('settings') }, 'Open Settings'));
+  if (native.alarmsDenied) return el('div', { class: 'notice warn' }, el('b', {}, 'Your iPhone is blocking these alarms. '), 'Until you allow them, they only ring while the app is open on screen. In Settings, switch on Alarms.',
+    el('div', {}, el('button', { type: 'button', class: 'btn sm', onclick: () => native.call('settings') }, 'Open Settings')));
   return el('div', { class: 'notice' }, 'When you set your first alarm, your iPhone will ask if this app may use alarms. Tap ', el('b', {}, 'Allow'), ' so they ring when the phone is locked.');
 }
 
