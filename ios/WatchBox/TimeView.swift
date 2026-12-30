@@ -104,7 +104,7 @@ private struct CheckResultView: View {
     var body: some View {
         VStack(spacing: 16) {
             Text(watch.name).font(.headline)
-            Text(offset.signed).font(.system(size: 76, weight: .light)).monospacedDigit()
+            Text(abs(offset).formatted(.number.precision(.fractionLength(1)))).font(.system(size: 76, weight: .light)).monospacedDigit()
             Text(abs(offset) < 0.05 ? "Spot on" : offset > 0 ? "seconds fast" : "seconds slow").foregroundStyle(look.accent).fontWeight(.medium)
             Stepper("Whole minutes out: \(minutes)", value: $minutes, in: -30...30).card()
             Button("Save this check") {
