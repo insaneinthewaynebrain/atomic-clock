@@ -13,15 +13,15 @@ import { sunriseOn } from './sun.js';
 import { getPosition, nearestTown } from './weather.js';
 import * as timers from './timers.js';
 import * as sleep from './sleep.js';
-import { refreshQuotes, primeSpeech } from './wakewords.js';
+import { keepAwake, allowSleep, setEdge } from './keepawake.js';
+import { showMorning } from './morning.js';
+import { refreshQuotes } from './wakewords.js';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];   // index 0 = Monday
 const BANKS = 5;
 const SNOOZE_MIN = 9;
 const CATCH_UP_MS = 2 * 60 * 1000;        // ring if the app was reopened within 2 min of the time
 const LIGHT_MINS = [10, 15, 20, 30, 45, 60];
-const WORDS = [['speak', 'Spoken and shown on screen'], ['show', 'Shown on screen only'], ['off', 'Off — music only']];
-const WORD_HINT = { soft: 'calm, yoga-style affirmations', medium: 'an upbeat pep talk for the work day', harsh: 'a drill sergeant telling you to get up' };
 const OFFSETS = [-60, -45, -30, -20, -15, -10, -5, 0, 5, 10, 15, 20, 30, 45, 60];
 const VIEWS = [['alarms', '⏰', 'Alarms'], ['timer', '⏳', 'Timer'], ['stopwatch', '⏱️', 'Stopwatch'],
   ['eggs', '🥚', 'Egg timer'], ['meds', '💊', 'Medication']];
@@ -29,7 +29,7 @@ const $ = (id) => document.getElementById(id);
 const d = () => store.get();
 const dow = (date) => (date.getDay() + 6) % 7;   // Monday = 0
 
-let bedside = null, bedTimer = null, bedWake = null, sun = null, panelOpen = false, liveTimer = null, liveUpdate = null;
+let bedside = null, bedTimer = null, sun = null, panelOpen = false, liveTimer = null, liveUpdate = null;
 
 /* ---------- Data ---------- */
 // Alarms live in d().alarms; each has a bank number 0–4. Older alarms are moved into free banks.
@@ -102,6 +102,7 @@ function check() {
     if (at && t >= at && t - at < CATCH_UP_MS) { ring(a, at); break; }
   }
   checkSunrise(t);
+  if (alarms().some((a) => a.enabled && a.snoozeAt && a.snoozeAt > t - CATCH_UP_MS)) keepAwake('snooze'); else allowSleep('snooze');
   updateClockLine();
 }
 
@@ -123,7 +124,9 @@ function ring(a, at) {
       if (sleep.sleeping()) sleep.startSleep(store.get().sleep.current.listen);
     } else {
       a.snoozed = false; if (!a.days?.length) a.enabled = false;
-      if (sleep.sleeping()) { stopBedside(true); sleep.endSleep(); }
+      let night = null;
+      if (sleep.sleeping()) { stopBedside(true); night = sleep.endSleep({ show: false }); }
+      showMorning({ night, tone: a.sound });
     }
     store.save();
     if (panelOpen) render();
@@ -133,7 +136,8 @@ function ring(a, at) {
     icon: a.mode === 'sunrise' ? '🌅' : '⏰',
     title: a.label || `Alarm ${a.bank >= 0 ? a.bank + 1 : ''}`.trim(),
     label: a.mode === 'sunrise' ? 'Good morning — the sun is up' : null,
-    sound: a.sound, sunlit: !!a.light, words: a.words || 'speak',
+    sound: a.sound, sunlit: !!a.light,
+    tapAnywhere: () => done(true), tapLabel: `Tap anywhere to snooze for ${SNOOZE_MIN} minutes`,
     buttons: [{ label: `Snooze ${SNOOZE_MIN} min`, fn: () => done(true) }, { label: 'Stop', kind: 'primary', fn: () => done(false) }],
     onTimeout: () => done(false),
   });
@@ -178,7 +182,7 @@ function showSun({ a, at, start, end, demo }) {
       ]));
   document.body.append(box);
   sun = { a, at, start, end, demo, box, wake: null };
-  if ('wakeLock' in navigator) navigator.wakeLock.request('screen').then((w) => { if (sun) sun.wake = w; else w.release(); }).catch(() => {});
+  keepAwake('sun');
   drawSun();
   if (demo) sun.timer = setInterval(() => { drawSun(); if (Date.now() > end + 6000) hideSun(); }, 250);
 }
@@ -192,6 +196,7 @@ function drawSun(force) {
   sun.box.style.setProperty('--sun-y', `${(1 - e) * 70 + 18}%`);
   sun.box.style.setProperty('--sun-glow', sunColour(Math.min(1, e * 1.15)));
   sun.box.classList.toggle('day', e > 0.62);
+  setEdge('sun', sunColour(e * 0.55));   // the strip beside the app glows with the sunrise too
   const x = $('sun-time');
   if (x) x.textContent = hhmm(now());
 }
@@ -200,7 +205,7 @@ function hideSun() {
   if (!sun) return;
   clearInterval(sun.timer);
   sun.box.remove();
-  sun.wake?.release().catch(() => {});
+  allowSleep('sun'); setEdge('sun', null);
   sun = null;
 }
 
@@ -227,7 +232,7 @@ function previewSunrise() {
 
 /* ---------- Bedside mode ---------- */
 function bedtime() {
-  unlockAudio(); primeSpeech();
+  unlockAudio();
   const listen = el('input', { type: 'checkbox', class: 'check', checked: d().sleepListen !== false });
   const n = nextAlarm();
   openModal({
@@ -256,7 +261,7 @@ function startBedside() {
     el('div', { class: 'bs-sleep', id: 'bs-sleep' }, ''),
     el('button', { type: 'button', class: 'bs-exit', onclick: () => stopBedside() }, 'Exit bedside mode'));
   document.body.append(bedside);
-  if ('wakeLock' in navigator) navigator.wakeLock.request('screen').then((w) => { bedWake = w; }).catch(() => {});
+  keepAwake('bedside'); setEdge('bedside', '#000');
   const draw = () => {
     $('bs-time').textContent = hhmm(now());
     const n = nextAlarm();
@@ -269,11 +274,11 @@ function startBedside() {
 async function stopBedside(quiet) {
   if (!quiet && sleep.sleeping()) {
     const end = await confirmModal('End the night?', 'Stop the sleep timer and see your summary? Choose Cancel to leave Bedside mode but keep the sleep timer running.', 'End & show summary');
-    if (end) sleep.endSleep();
+    if (end) { const night = sleep.endSleep({ show: false }); if (night) showMorning({ night, tone: nextAlarm()?.a.sound || 'soft', today: true }); }
   }
   clearInterval(bedTimer);
   bedside?.remove(); bedside = null;
-  if (bedWake) { bedWake.release().catch(() => {}); bedWake = null; }
+  allowSleep('bedside'); setEdge('bedside', null);
 }
 
 /* ---------- Clock tab line ---------- */
@@ -366,7 +371,6 @@ function editAlarm(bank, a, saved) {
     draft.sound = tone.select.value;
     draft.light = lightOn.checked;
     draft.lightMin = Number(lightSel.value);
-    draft.words = wordsSel.value;
     return draft;
   };
   const updSun = () => {
@@ -438,11 +442,7 @@ function editAlarm(bank, a, saved) {
   });
   timeIn.addEventListener('change', updOnce);
   updOnce();
-  const tone = toneField(draft.sound, () => updWords());
-  const wordsSel = el('select', { class: 'input' }, WORDS.map(([v, l]) => el('option', { value: v, selected: (draft.words || 'speak') === v }, l)));
-  const wordsHint = el('p', { class: 'muted small' });
-  const updWords = () => { wordsHint.textContent = `With the ${tone.select.selectedOptions[0].text.split(' — ')[0]} tone: ${WORD_HINT[tone.select.value]}, plus matching quotes when online.`; };
-  updWords();
+  const tone = toneField(draft.sound);
   const lightOn = el('input', { type: 'checkbox', class: 'switch', checked: !!draft.light, onchange: updSun });
   const lightSel = el('select', { class: 'input', onchange: updSun }, LIGHT_MINS.map((m) => el('option', { value: m, selected: draft.lightMin === m }, `Starts ${m} min before the alarm`)));
   updSun();
@@ -462,7 +462,6 @@ function editAlarm(bank, a, saved) {
       el('div', { class: 'field' }, el('span', {}, 'How often'), el('div', { class: 'seg' }, repBtns), dayBox, onceHint),
       el('label', { class: 'field' }, el('span', {}, 'Label'), labelIn),
       tone,
-      el('label', { class: 'field' }, el('span', {}, 'Wake-up words'), wordsSel), wordsHint,
     ],
     actions: [
       ...(isNew ? [] : [{ label: 'Clear', kind: 'danger', onClick: () => { setTimeout(async () => {
@@ -477,7 +476,7 @@ function editAlarm(bank, a, saved) {
         const out = { ...draft, bank, enabled: true, snoozeAt: null, snoozed: false, lightSkip: null };
         let target = a;
         if (isNew) { target = { id: store.uid(), ...out }; alarms().push(target); } else Object.assign(a, out);
-        store.save(); unlockAudio(); primeSpeech(); render(); updateClockLine();
+        store.save(); unlockAudio(); render(); updateClockLine();
         const n = nextRing(target);
         if (n) toast(`Alarm in ${inText(n - now())}`);
         else if (draft.mode === 'sunrise') toast('No sunrise in the next week there');
@@ -554,11 +553,11 @@ function renderAlarms(box) {
 }
 
 function testAlarm() {
-  unlockAudio(); primeSpeech();
+  unlockAudio();
   const a = alarms().find((x) => x.enabled) || alarms()[0];
   toast('Test alarm in 10 seconds — leave the app open', 4000);
   setTimeout(() => ringAlert({
-    icon: '🔔', title: 'Test alarm', sound: a?.sound || 'soft', words: a?.words || 'speak',
+    icon: '🔔', title: 'Test alarm', sound: a?.sound || 'soft',
     label: 'If you can hear this, your alarms will sound while the app is open. Check the volume buttons if it’s quiet.',
     buttons: [{ label: 'Stop', kind: 'primary' }],
   }), 10000);
@@ -570,16 +569,16 @@ function nightCard() {
   if (cur) {
     return el('div', { class: 'card' }, el('h2', { class: 'card-title' }, '💤 Sleep timer running'),
       el('p', { class: 'small' }, sleep.bedsideLine()),
-      el('button', { type: 'button', class: 'btn wide', onclick: () => { sleep.endSleep(); render(); } }, 'I’m up — end the night'));
+      el('button', { type: 'button', class: 'btn wide', onclick: () => { const night = sleep.endSleep({ show: false }); render(); if (night) showMorning({ night, tone: nextAlarm()?.a.sound || 'soft' }); } }, 'I’m up — end the night'));
   }
   if (!last) return '';
   const hist = sleep.history().slice(0, 7);
   return el('div', { class: 'card' },
     el('h2', { class: 'card-title' }, '💤 Last night'),
-    el('button', { type: 'button', class: 'night-row', onclick: () => sleep.showSummary(last) },
+    el('button', { type: 'button', class: 'night-row', onclick: () => showMorning({ night: last, today: false }) },
       el('span', {}, nightText(last)), el('span', { class: 'muted' }, '›')),
     hist.length > 1 ? el('details', { class: 'night-hist' }, el('summary', { class: 'small muted' }, 'Previous nights'),
-      hist.slice(1).map((n) => el('button', { type: 'button', class: 'night-row', onclick: () => sleep.showSummary(n) }, el('span', {}, nightText(n)), el('span', { class: 'muted' }, '›')))) : null);
+      hist.slice(1).map((n) => el('button', { type: 'button', class: 'night-row', onclick: () => showMorning({ night: n, today: false }) }, el('span', {}, nightText(n)), el('span', { class: 'muted' }, '›')))) : null);
 }
 
 function nightText(n) {

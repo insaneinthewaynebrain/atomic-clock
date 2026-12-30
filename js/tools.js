@@ -38,7 +38,7 @@ function renderHome() {
   const grid = el('div', { class: 'tool-grid' });
   if (group === 'general') {
     for (const t of TOOLS) if (t.group === 'general') grid.append(tile(t, () => openTool(t.id)));
-    home.append(grid);
+    home.append(grid, el('button', { type: 'button', class: 'link-btn center-block', onclick: customise }, 'Show or hide tools'));
     return;
   }
   for (const t of TOOLS) {
@@ -58,7 +58,7 @@ export function openGeneral() {
   document.querySelectorAll('.tool-panel').forEach((p) => { p.hidden = true; });
   $('tools-title').textContent = GENERAL.title;
   $('tools-back').hidden = false;
-  $('tools-back').textContent = '‹ Tools';
+  $('tools-back').textContent = '‹ Home';
   renderHome();
   window.scrollTo(0, 0);
   if (tabVisible) history.replaceState(null, '', '#tools/general');
@@ -67,7 +67,13 @@ export function openGeneral() {
 function back() {
   const t = current && TOOLS.find((x) => x.id === current);
   if (t && t.group === 'general') openGeneral();
-  else goHome();
+  else { closeCurrent(); group = null; location.hash = 'home'; }
+}
+
+/** Top-level tools for the Home screen (the General tile last). */
+export function homeTools() {
+  const hidden = store.get().tools.hidden;
+  return [...TOOLS.filter((t) => !t.group && !(t.hideable !== false && hidden.includes(t.id))), GENERAL];
 }
 
 function customise() {
@@ -100,7 +106,7 @@ export function openTool(id) {
   document.querySelectorAll('.tool-panel').forEach((p) => { p.hidden = p.dataset.tool !== t.panel; });
   $('tools-title').textContent = t.title;
   $('tools-back').hidden = false;
-  $('tools-back').textContent = t.group === 'general' ? '‹ General' : '‹ Tools';
+  $('tools-back').textContent = t.group === 'general' ? '‹ General' : '‹ Home';
   window.scrollTo(0, 0);
   if (t.show) t.show();
   if (location.hash !== '#tools/' + id) history.replaceState(null, '', '#tools/' + id);
@@ -159,7 +165,9 @@ function renderAbout() {
         el('li', {}, 'Weather and place search: Open-Meteo.com — UK Met Office model where available'),
         el('li', {}, 'Your town name: BigDataCloud (backup: OpenStreetMap Nominatim)'),
         el('li', {}, 'Exchange rates: ExchangeRate-API (open.er-api.com)'),
-        el('li', {}, 'Moon phase: calculated on your phone'))),
+        el('li', {}, 'Wake-up quotes: DummyJSON (dummyjson.com)'),
+        el('li', {}, 'Dial reading (Tesseract.js) and for-sale QR codes: run on your phone, downloaded once from jsDelivr'),
+        el('li', {}, 'Moon phase and sunrise: calculated on your phone'))),
     el('p', { class: 'muted small center' }, `Version ${appVersion} · Brand names are used for identification only.`));
 }
 
@@ -176,7 +184,7 @@ export function showTools(sub) {
   else if (sub && TOOLS.some((t) => t.id === sub)) openTool(sub);
   else if (current) openTool(current);
   else if (group === 'general') openGeneral();
-  else goHome();
+  else location.replace('#home');
 }
 
 export function hideTools() {

@@ -9,7 +9,6 @@ import { initWeather, showWeather } from './weather.js';
 import { initCurrency, showCurrency } from './currency.js';
 import { initCollection, showCollection, hideCollection, bannerHooks } from './collection.js';
 import { initTools, showTools, hideTools, registerTool } from './tools.js';
-import { openTool, goHome } from './tools.js';
 import { backupBanner, snapshotOnUpdate } from './backup.js';
 import { APP_NAME } from './config.js';
 import * as wrist from './wrist.js';
@@ -19,14 +18,18 @@ import * as timegrapher from './timegrapher.js';
 import * as alarm from './alarm.js';
 import * as watchdocs from './watchdocs.js';
 import * as galleries from './galleries.js';
-import * as watchlife from './watchlife.js';
+import { initLock, onLockChange } from './lock.js';
+import { initDetail } from './detail.js';
+import { renderHome } from './home.js';
+import { initBirthdays, checkBirthdays } from './birthday.js';
 
-export const APP_VERSION = '60';
+export const APP_VERSION = '73';
 
 // Feature modules that register their own tabs/tools.
-const EXTRA_MODULES = [wrist, watchlife, galleries, watchdocs, setting, insurance, timegrapher, alarm];
+const EXTRA_MODULES = [wrist, galleries, watchdocs, setting, insurance, timegrapher, alarm];
 
 const TABS = {
+  home: { show: () => renderHome() },
   clock: { show: showClock, hide: hideClock },
   collection: { show: showCollection, hide: hideCollection },
   tools: { show: showTools, hide: hideTools },
@@ -42,7 +45,7 @@ export function registerTab(name, def) {
 
 export function switchTab(name, sub) {
   if (!TABS[name]) return;
-  if (name === currentTab) { if (name === 'tools') { if (sub) showTools(sub); else goHome(); } return; }
+  if (name === currentTab) { if (name === 'tools') showTools(sub); else if (name === 'collection') showCollection(sub); return; }
   if (currentTab && TABS[currentTab].hide) TABS[currentTab].hide();
   currentTab = name;
   document.querySelectorAll('.tab').forEach((s) => s.classList.toggle('active', s.dataset.tab === name));
@@ -65,7 +68,8 @@ function registerBuiltInTools() {
 
 async function init() {
   document.title = APP_NAME;
-  document.querySelector('#tab-clock h1').textContent = APP_NAME;
+  document.querySelector('#tab-clock h1').textContent = 'Set Accurate Time';
+  document.getElementById('home-title').textContent = APP_NAME;
   document.getElementById('backup-link').addEventListener('click', () => switchTab('tools', 'settings'));
   document.querySelectorAll('.tabbtn').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
   bannerHooks.push(backupBanner);
@@ -77,13 +81,17 @@ async function init() {
   initWorld();
   initWeather();
   initCurrency();
+  initLock();
   initCollection();
+  initDetail();
   initTools(APP_VERSION);
   registerBuiltInTools();
 
   const api = { registerTab, registerTool, switchTab };
   for (const m of EXTRA_MODULES) m.register(api);
   initCountdown();
+  initBirthdays();
+  onLockChange(() => checkBirthdays());
 
   startSync();
   // Old links: the Wrist tab now lives inside the Watch Box.
@@ -91,7 +99,7 @@ async function init() {
   const route = () => {
     let [tab, sub] = location.hash.slice(1).split('/');
     if (ALIAS[tab]) { tab = ALIAS[tab]; history.replaceState(null, '', '#' + tab); }
-    switchTab(TABS[tab] ? tab : 'clock', sub);
+    switchTab(TABS[tab] ? tab : 'home', sub);
   };
   route();
   window.addEventListener('hashchange', route);

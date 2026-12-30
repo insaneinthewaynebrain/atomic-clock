@@ -1,4 +1,5 @@
 // All app data lives in one localStorage entry.
+import { migrateWatch } from './model.js';
 const KEY = 'atomic-clock-data-v1';
 
 function defaults() {
@@ -42,7 +43,9 @@ function merge(def, obj) {
     status: w.status || 'owned',
     runs: Array.isArray(w.runs) ? w.runs : [],
     photos: Array.isArray(w.photos) ? w.photos : [],
-  }));
+  })).map(migrateWatch);   // v3: features, categories, readings, value history, locations, galleries (see model.js)
+  if (!Array.isArray(out.customFeatures)) out.customFeatures = [];
+  if (!Array.isArray(out.customCategories)) out.customCategories = [];
   out.version = 2;
   return out;
 }
@@ -85,7 +88,9 @@ export function importData(obj) {
   }
   const keepCaches = { w: data.weather.cache, r: data.currency.ratesCache };
   const photos = obj && isObj(obj.photos) ? obj.photos : null;
+  const runVersion = data.lastRunVersion;
   data = merge(defaults(), d);
+  data.lastRunVersion = runVersion;
   if (!data.weather.cache) data.weather.cache = keepCaches.w;
   if (!data.currency.ratesCache) data.currency.ratesCache = keepCaches.r;
   // A restored backup counts as backed up at the time it was made.

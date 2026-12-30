@@ -19,9 +19,16 @@
 </head>
 <body>
   <main id="app">
+    <!-- HOME: one big button per feature; each opens full screen with a back button -->
+    <section class="tab" id="tab-home" data-tab="home">
+      <header class="topbar home-top"><h1 id="home-title">Atomic Clock</h1></header>
+      <div id="home-grid" class="home-grid"></div>
+    </section>
+
     <!-- CLOCK -->
-    <section class="tab active" id="tab-clock" data-tab="clock">
+    <section class="tab" id="tab-clock" data-tab="clock">
       <header class="topbar">
+        <a class="back-btn home-back" href="#home">‹ Home</a>
         <h1>Atomic Clock</h1>
       </header>
 
@@ -41,6 +48,7 @@
             <div class="clk-tz" id="clk-tz"></div>
             <div id="zone-slot"></div>
             <div id="countdown-slot"></div>
+            <div id="settime-slot"></div>
             <div class="clk-wake" id="clk-wake"></div>
           </div>
         </div>
@@ -53,8 +61,8 @@
 
     <!-- WATCH BOX (internal id stays "collection" so saved data and links keep working) -->
     <section class="tab" id="tab-collection" data-tab="collection">
-      <header class="topbar"><h1>Watch Box</h1></header>
-      <div id="collection"></div>
+      <header class="topbar"><a class="back-btn home-back" href="#home">‹ Home</a><h1>Watch Box</h1><button type="button" id="box-lock" class="icon-btn pad-btn" aria-label="Watch Box lock">🔒</button></header>
+      <div class="box-split"><div id="box-list" class="box-list"></div><div id="watch-page" class="box-page" hidden></div></div>
     </section>
 
     <!-- TOOLS -->
@@ -84,20 +92,6 @@
     </section>
   </main>
 
-  <nav class="tabbar" aria-label="Sections">
-    <button type="button" class="tabbtn active" data-tab="clock">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
-      <span>Clock</span>
-    </button>
-    <button type="button" class="tabbtn" data-tab="collection">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 8.5 5 4.5h14l2 4"/><circle cx="12" cy="14.5" r="3"/><path d="M12 13.2v1.3l.9.6"/></svg>
-      <span>Watch Box</span><i class="tab-badge" hidden></i>
-    </button>
-    <button type="button" class="tabbtn" data-tab="tools">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5a4 4 0 0 0-5.3 5.1L4 16.8 7.2 20l5.2-5.2a4 4 0 0 0 5.1-5.3l-2.4 2.4-2.6-.5-.5-2.6z"/></svg>
-      <span>Tools</span>
-    </button>
-  </nav>
 
   <dialog id="modal"></dialog>
   <div id="toast" class="toast" role="status"></div>

@@ -59,7 +59,7 @@ export function check() {
   if (c.endAt && t >= c.endAt) {
     const late = t - c.endAt;
     c.endAt = null; c.left = null; save(); changed();
-    if (late < LATE_MS) ringAlert({ icon: '⏳', title: 'Time’s up', label: `${words(c.dur)} timer`, sound: c.sound,
+    if (late < LATE_MS) ringAlert({ icon: '⏳', title: 'Time’s up', label: `${c.dur < 60000 ? `${Math.round(c.dur / 1000)} sec` : words(c.dur)} timer`, sound: c.sound,
       buttons: [{ label: 'Restart', fn: () => startCountdown(c.dur) }, { label: 'Stop', kind: 'primary' }] });
   }
   const e = all.egg;

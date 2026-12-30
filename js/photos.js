@@ -26,8 +26,11 @@ function tx(mode, fn) {
     let result;
     Promise.resolve(fn(st)).then((r) => { result = r; });
     t.oncomplete = () => resolve(result);
-    t.onerror = () => reject(t.error);
-    t.onabort = () => reject(t.error);
+    // The error can be null here, and Safari's own wording means nothing to most people. Private Browsing refuses photos.
+    const fail = (e) => reject(new Error((e.target?.error || t.error)?.name === 'QuotaExceededError' ? 'There isn’t enough space on this phone to save that.'
+      : 'That couldn’t be saved. Photos don’t work in Private Browsing — open the app from your Home Screen.'));
+    t.onerror = fail;
+    t.onabort = fail;
   }));
 }
 
@@ -61,6 +64,14 @@ export async function addPhoto(file) {
   const thumb = await resize(img, THUMB_PX, 0.78, type);
   const id = 'p' + uid();
   await tx('readwrite', (st) => st.put({ id, full, thumb, added: Date.now() }));
+  return id;
+}
+
+/** Stores any file as it is (e.g. an insurance PDF). Returns its id; images get a thumbnail too. */
+export async function addFile(file) {
+  if ((file.type || '').startsWith('image/')) return addPhoto(file);
+  const id = 'f' + uid();
+  await tx('readwrite', (st) => st.put({ id, full: file, thumb: null, added: Date.now(), name: file.name || 'document', mime: file.type || 'application/octet-stream' }));
   return id;
 }
 
@@ -125,6 +136,11 @@ export async function importPhotos(map) {
   for (const [id, dataUrl] of Object.entries(map || {})) {
     try {
       const full = await dataUrlToBlob(dataUrl);
+      if (!full.type.startsWith('image/')) {      // a stored document (e.g. PDF): keep it as it is
+        forget(id);
+        await tx('readwrite', (st) => st.put({ id, full, thumb: null, added: Date.now(), mime: full.type }));
+        n++; continue;
+      }
       const img = await loadImage(full);
       const thumb = await resize(img, THUMB_PX, 0.78, full.type === 'image/png' ? 'image/png' : 'image/jpeg');
       forget(id);

@@ -8,6 +8,8 @@ import { captureFace } from './camera.js';
 import { addWatch } from './addwatch.js';
 export { addWatch };
 import { BRANDS, FEATURE_LABELS, chrono24Url } from './watchdb.js';
+import { migrateWatch, recordValues, photoIdsOf, allFeatures, allCategories, featuresOf, FEATURE_GROUPS, HOW_ACQUIRED, WHY_BOUGHT } from './model.js';
+import { isLocked, padlockTapped, onLockChange, lockEnabled } from './lock.js';
 
 /* ---------- Reference lists ---------- */
 export const MOVEMENTS = [
@@ -103,8 +105,8 @@ export const FORM = [
   { group: 'Watch', fields: [
     { k: 'name', label: 'Name shown in the app', ph: 'e.g. Rolex GMT', req: true },
     { k: 'brand', label: 'Brand', type: 'brand', half: true },
-    { k: 'model', label: 'Model', half: true },
-    { k: 'reference', label: 'Reference', half: true },
+    { k: 'model', label: 'Model name', half: true },
+    { k: 'reference', label: 'Model number (reference)', half: true },
     { k: 'year', label: 'Year made', type: 'number', ph: 'e.g. 2019', half: true },
     { k: 'nickname', label: 'Nickname', ph: 'e.g. Pepsi' },
   ] },
@@ -115,15 +117,17 @@ export const FORM = [
     { k: 'powerReserve', label: 'Power reserve (hours)', type: 'number', half: true },
     { k: 'jewels', label: 'Jewels', type: 'number', half: true },
   ] },
-  { group: 'Functions', fields: [
-    ...Object.entries(FEATURE_LABELS).map(([k, label]) => ({ k, label, type: 'check', half: true })),
-    { k: 'chronometer', label: 'Chronometer certified', type: 'check', half: true },
-  ] },
+  { group: 'Features', fields: [{ k: 'features', type: 'chips', source: 'features' }] },
+  { group: 'Categories', fields: [{ k: 'categories', type: 'chips', source: 'categories' }] },
   { group: 'Case & strap', fields: [
     { k: 'caseSize', label: 'Case size (mm)', type: 'number', half: true },
     { k: 'lugWidth', label: 'Lug width (mm)', type: 'number', half: true },
     { k: 'waterResistance', label: 'Water resistance', ph: 'e.g. 200 m', half: true },
     { k: 'strap', label: 'Strap or bracelet', ph: 'e.g. Jubilee', half: true },
+    { k: 'caseMaterial', label: 'Case material', ph: 'e.g. Steel', half: true },
+    { k: 'thickness', label: 'Thickness (mm)', type: 'number', half: true },
+    { k: 'crystal', label: 'Crystal', ph: 'e.g. Sapphire', half: true },
+    { k: 'dial', label: 'Dial', ph: 'e.g. Black, sunburst', half: true },
   ] },
   { group: 'Purchase', fields: [
     { k: 'purchaseDate', label: 'Purchase date', type: 'date', half: true },
@@ -152,6 +156,13 @@ export const FORM = [
   { group: 'Private', fields: [
     { k: 'serial', label: 'Serial number (kept private, never shared)', type: 'serial' },
   ] },
+  { group: 'Sentimental', fields: [
+    { k: 'howAcquired', label: 'How I got it', type: 'select', options: HOW_ACQUIRED, half: true },
+    { k: 'whyBought', label: 'Why', type: 'select', options: WHY_BOUGHT, half: true },
+    { k: 'fromWho', label: 'Who it’s from', ph: 'e.g. Dad', half: true, showIf: (v) => v.howAcquired !== 'bought' },
+    { k: 'occasion', label: 'Occasion', ph: 'e.g. 40th birthday', half: true },
+    { k: 'story', label: 'My story', type: 'textarea' },
+  ] },
   { group: 'Legacy', note: 'A private note of who you’d like this watch to go to. This is not a will or an official document — to make it legally binding, include it in your will with a solicitor.', fields: [
     { k: 'willStatus', label: 'Is this watch in your will?', type: 'select', options: [['yes', 'Yes'], ['no', 'No'], ['undecided', 'Not decided yet']] },
     { k: 'willTo', label: 'To be left to', ph: 'e.g. my son, James', showIf: (v) => v.willStatus !== 'no' },
@@ -162,8 +173,41 @@ export const FORM = [
   ] },
 ];
 
+function chipsInput(f, w) {
+  const chosen = new Set(f.source === 'features' ? featuresOf(w) : (w.categories || []));
+  const box = el('div', { class: 'chips-field', 'data-k': f.k });
+  box._value = () => [...chosen];
+  const chip = (id, label) => {
+    const b = el('button', { type: 'button', class: 'chip-btn' + (chosen.has(id) ? ' on' : ''), 'aria-pressed': String(chosen.has(id)),
+      onclick: () => { chosen.has(id) ? chosen.delete(id) : chosen.add(id); b.classList.toggle('on'); b.setAttribute('aria-pressed', String(chosen.has(id))); } }, label);
+    return b;
+  };
+  const addOwn = (row) => el('button', { type: 'button', class: 'chip-btn add', onclick: () => {
+    const name = prompt(f.source === 'features' ? 'Name of the feature' : 'Name of the category');
+    if (!name || !name.trim()) return;
+    const id = 'c_' + store.uid();
+    (f.source === 'features' ? (d().customFeatures ||= []) : (d().customCategories ||= [])).push({ id, label: name.trim() });
+    store.save(); chosen.add(id);
+    row.insertBefore(chip(id, name.trim()), row.lastChild);
+  } }, '＋ Add your own');
+  if (f.source === 'features') {
+    const groups = [...FEATURE_GROUPS.map((g) => [g.title, g.items]), ['Your own', (d().customFeatures || []).map((c) => [c.id, c.label])]];
+    for (const [title, items] of groups) {
+      const row = el('div', { class: 'chips' }, items.map(([id, label]) => chip(id, label)));
+      if (title === 'Your own') row.append(addOwn(row));
+      if (items.length || title === 'Your own') box.append(el('div', { class: 'chip-group' }, el('div', { class: 'eyebrow' }, title), row));
+    }
+  } else {
+    const row = el('div', { class: 'chips' }, allCategories(d()).map((c) => chip(c.id, c.label)));
+    row.append(addOwn(row));
+    box.append(row);
+  }
+  return box;
+}
+
 function fieldInput(f, w) {
   const v = w[f.k];
+  if (f.type === 'chips') return chipsInput(f, w);
   if (f.type === 'brand') {
     const list = allBrands();
     if (v && !list.includes(v)) list.unshift(v);
@@ -200,6 +244,7 @@ function fieldInput(f, w) {
 function readField(f, root) {
   const n = root.querySelector(`[data-k="${f.k}"]`);
   if (!n) return undefined;
+  if (f.type === 'chips') return n._value();
   if (f.type === 'check') return n.checked;
   const v = n.value.trim();
   if (f.type === 'brand' && v === '__add') return root.querySelector(`[data-k="${f.k}__new"]`).value.trim() || null;
@@ -288,7 +333,8 @@ export function openWatchEditor(watch, opts = {}) {
     if (g.note) box.append(el('p', { class: 'muted small fnote' }, g.note));
     let pair = null;
     for (const f of g.fields) {
-      const label = f.type === 'check'
+      const label = f.type === 'chips' ? el('div', { class: 'field' }, fieldInput(f, w))
+        : f.type === 'check'
         ? el('label', { class: 'field check-field' }, fieldInput(f, w), el('span', {}, f.label))
         : el('label', { class: 'field' }, el('span', {}, f.label + (f.req ? ' *' : '')), fieldInput(f, w));
       if (f.showIf) conditional.push([f, label]);
@@ -306,7 +352,7 @@ export function openWatchEditor(watch, opts = {}) {
   toggleGroups();
   const toggleFields = () => {
     const vals = {};
-    for (const g of FORM) for (const x of g.fields) { const n = form.querySelector(`[data-k="${x.k}"]`); if (n) vals[x.k] = n.type === 'checkbox' ? n.checked : n.value; }
+    for (const g of FORM) for (const x of g.fields) { if (x.type === 'chips') continue; const n = form.querySelector(`[data-k="${x.k}"]`); if (n) vals[x.k] = n.type === 'checkbox' ? n.checked : n.value; }
     for (const [f, label] of conditional) label.hidden = !f.showIf(vals);
   };
   form.addEventListener('change', toggleFields);
@@ -329,6 +375,7 @@ export function openWatchEditor(watch, opts = {}) {
     if (w.name) nameIn.dataset.touched = '1'; else autoName();
   } else nameIn.dataset.touched = '1';
 
+  if (opts.focusGroup) setTimeout(() => { const g = groups.find((x) => x.g.group === opts.focusGroup); if (g) g.box.scrollIntoView({ block: 'start' }); }, 250);
   openModal({
     title: isNew ? (w.status === 'wishlist' ? 'Add to wishlist' : 'Add a watch') : (opts.status === 'sold' && watch.status !== 'sold' ? `Mark ${watch.name} as sold` : `Edit ${watch.name}`),
     className: 'tall',
@@ -341,6 +388,7 @@ export function openWatchEditor(watch, opts = {}) {
           const vals = {};
           for (const g of FORM) for (const f of g.fields) { const v = readField(f, form); if (v !== undefined) vals[f.k] = v; }
           if (!vals.name) vals.name = [vals.brand, vals.model].filter(Boolean).join(' ');
+          vals.featuresTouched = true;
           if (!vals.name) { toast('Please give the watch a name'); nameIn.focus(); return false; }
           if (vals.brand && !allBrands().includes(vals.brand)) { (d().customBrands ||= []).push(vals.brand); }
           saved = true;
@@ -348,10 +396,14 @@ export function openWatchEditor(watch, opts = {}) {
           const face = { face: w.face || null, faceShape: w.face ? w.faceShape : null };
           if (isNew) {
             const nw = { id: store.uid(), runs: [], added: Date.now(), ...vals, status: w.status, photos: w.photos, ...face };
-            d().watches.push(nw);
+            d().watches.push(migrateWatch(nw));      // gives it its galleries, value history and so on straight away
             if (opts.select || nw.status === 'owned') d().selectedWatchId = nw.id;
           } else {
+            const before = { value: watch.value, purchasePrice: watch.purchasePrice, purchaseDate: watch.purchaseDate };
             Object.assign(watch, vals, { status: w.status, photos: w.photos }, face);
+            recordValues(watch, before);
+            // Sold or moved to the wishlist while on the wrist: end that wear so it stops counting.
+            if (w.status !== 'owned') for (const e of d().wear) if (e.watchId === watch.id && !e.off) e.off = Date.now();
           }
           changed();
           toast('Saved');
@@ -367,10 +419,8 @@ export function openWatchEditor(watch, opts = {}) {
   });
 }
 
-/** Every stored photo a watch owns: face picture, more photos, insurance photos, gallery photos. */
-export function allPhotoIds(w) {
-  return [...new Set([w.face, ...(w.photos || []), ...Object.values(w.insPhotos || {}), ...Object.values(w.galleries || {}).flat().map((p) => p.id)].filter(Boolean))];
-}
+/** Every stored photo a watch owns: face picture, more photos, galleries, insurance photos and documents. */
+export function allPhotoIds(w) { return photoIdsOf(w); }
 
 export async function removeWatch(w) {
   for (const id of allPhotoIds(w)) await deletePhoto(id).catch(() => {});
@@ -400,7 +450,7 @@ function loadQr() {
 
 /** Plain-text sale listing that the QR code holds — readable by any phone camera, no website needed. */
 export function saleText(w, sale) {
-  const feats = Object.keys(FEATURE_LABELS).filter((k) => w[k]).map((k) => FEATURE_LABELS[k]);
+  const feats = featuresOf(w).map((id) => (allFeatures(d()).find((f) => f.id === id) || { label: id }).label);
   const lines = [
     `FOR SALE: ${[w.brand, w.model].filter(Boolean).join(' ') || w.name}`,
     w.reference ? `Reference: ${w.reference}` : null,
@@ -418,7 +468,7 @@ export function saleText(w, sale) {
   return lines.filter(Boolean).join('\n');
 }
 
-function openSaleQr(w) {
+export function openSaleQr(w) {
   const sale = { price: w.sale?.price ?? w.value ?? null, contact: w.sale?.contact || '', extra: w.sale?.extra || '' };
   const priceIn = el('input', { class: 'input', type: 'text', inputmode: 'decimal', value: sale.price ?? '', placeholder: 'Asking price' });
   const contactIn = el('input', { class: 'input', type: 'text', value: sale.contact, placeholder: 'Phone or email' });
@@ -482,89 +532,18 @@ export function openPhotoViewer(ids, start = 0) {
       { label: '‹ Prev', onClick: () => { i = (i - 1 + ids.length) % ids.length; show(); return false; } },
       { label: 'Next ›', onClick: () => { i = (i + 1) % ids.length; show(); return false; } });
   }
-  openModal({ className: 'viewer', content: [img, count], actions });
+  openModal({ className: 'viewer', stacked: true, content: [img, count], actions });
 }
 
+/** Opens a watch's page (in the Watch Box tab, in place of the list). */
 export function openWatchDetail(w) {
-  const st = watchStats(w);
-  const box = el('div', { class: 'detail' });
-  if (w.face) {
-    const f = faceEl(w, 'full', 'face-lg');
-    f.addEventListener('click', () => openPhotoViewer([w.face, ...(w.photos || [])], 0));
-    box.append(f);
-    if (w.photos?.length) {
-      box.append(el('div', { class: 'photo-row' }, w.photos.map((id, i) => {
-        const t = el('img', { class: 'thumb', alt: 'Watch photo', onclick: () => openPhotoViewer([w.face, ...w.photos], i + 1) });
-        fillImg(t, id);
-        return t;
-      })));
-    }
-  } else if (w.photos?.length) {
-    const main = el('img', { class: 'detail-photo', alt: w.name, onclick: () => openPhotoViewer(w.photos, 0) });
-    fillImg(main, w.photos[0], 'full');
-    box.append(main);
-    if (w.photos.length > 1) {
-      box.append(el('div', { class: 'photo-row' }, w.photos.map((id, i) => {
-        const t = el('img', { class: 'thumb', alt: 'Watch photo', onclick: () => openPhotoViewer(w.photos, i) });
-        fillImg(t, id);
-        return t;
-      })));
-    }
-  }
-  if (subtitle(w)) box.append(el('p', { class: 'muted' }, subtitle(w)));
-
-  const serialFact = w.serial ? (() => {
-    const v = el('button', { type: 'button', class: 'link-btn serial', onclick: () => { v.textContent = v.textContent.startsWith('•') ? w.serial : '•••••• (tap to show)'; } }, '•••••• (tap to show)');
-    return el('div', { class: 'fact' }, el('span', { class: 'fact-k' }, 'Serial'), v);
-  })() : null;
-
-  const gain = w.value != null && w.purchasePrice != null ? w.value - w.purchasePrice : null;
-  const soldPL = w.soldPrice != null && w.purchasePrice != null ? w.soldPrice - w.purchasePrice : null;
-  box.append(el('div', { class: 'facts' },
-    fact('Nickname', w.nickname),
-    fact('Movement', [movementLabel(w.movement), w.calibre].filter(Boolean).join(' · ')),
-    fact('Year made', w.year),
-    fact('Beat rate', w.bph ? `${Number(w.bph).toLocaleString('en-GB')} bph` : null),
-    fact('Jewels', w.jewels),
-    fact('Functions', Object.keys(FEATURE_LABELS).filter((k) => w[k]).map((k) => FEATURE_LABELS[k]).join(', ') || null),
-    fact('Chronometer', w.chronometer ? 'Certified' : null),
-    fact('Power reserve', w.powerReserve ? `${w.powerReserve} h` : null),
-    fact('Case size', w.caseSize ? `${w.caseSize} mm` : null),
-    fact('Lug width', w.lugWidth ? `${w.lugWidth} mm` : null),
-    fact('Water resistance', w.waterResistance),
-    fact('Strap', w.strap),
-    fact('Bought', [w.purchaseDate ? new Date(w.purchaseDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null,
-      w.sellerType === 'private' ? 'Private seller' : w.boughtFrom, w.sellerType && w.sellerType !== 'private' ? (SELLER_TYPES.find((x) => x[0] === w.sellerType) || [])[1] : null].filter(Boolean).join(' · ')),
-    fact('Shop address', ['ad', 'jeweller'].includes(w.sellerType) ? w.sellerAddress : null),
-    fact('Shop contact', ['ad', 'jeweller'].includes(w.sellerType) ? w.sellerContact : null),
-    fact('Paid', w.purchasePrice != null ? money(w.purchasePrice) : null),
-    fact('Estimated value', w.value != null ? money(w.value) + (gain != null ? ` (${gain >= 0 ? '+' : '−'}${money(Math.abs(gain))})` : '') : null),
-    fact('Box & papers', w.box || w.papers ? [w.box ? 'Box' : null, w.papers ? 'Papers' : null].filter(Boolean).join(' + ') : null),
-    fact('Condition', w.condition),
-    fact('Target price', w.status === 'wishlist' && w.targetPrice != null ? money(w.targetPrice) : null),
-    fact('Sold', w.status === 'sold' ? [w.soldDate ? new Date(w.soldDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null, w.soldPrice != null ? money(w.soldPrice) : null, w.soldTo].filter(Boolean).join(' · ') : null),
-    fact('Profit / loss', w.status === 'sold' && soldPL != null ? `${soldPL >= 0 ? '+' : '−'}${money(Math.abs(soldPL))}` : null),
-    fact('Accuracy', st.overall != null ? `${fmtRate(st.overall)} (average)` : null),
-    (() => { const g = grade(w, st); return g.ready ? fact('Grade', g.headline) : null; })(),
-    fact('Days worn', w.status === 'owned' && daysWorn(w.id) ? daysWorn(w.id) : null),
-    fact('In your will', w.willStatus ? { yes: 'Yes', no: 'No', undecided: 'Not decided yet' }[w.willStatus] : null),
-    fact('To be left to', w.willStatus !== 'no' ? w.willTo : null),
-    serialFact,
-    ...(detailExtras.map((f) => f(w))),
-  ));
-  for (const f of detailSections) { const n = f(w); if (n) box.append(n); }
-  if (w.notes) box.append(el('h3', { class: 'sub-title' }, 'Notes'), el('p', { class: 'notes' }, w.notes));
-  if (w.status === 'owned') box.append(el('button', { type: 'button', class: 'btn wide sale-btn', onclick: () => { document.getElementById('modal').close(); setTimeout(() => openSaleQr(w), 0); } }, '🏷️ For-sale QR code'));
-
-  const actions = [];
-  if (w.status === 'owned') actions.push({ label: 'Mark as sold', onClick: () => { setTimeout(() => openWatchEditor(w, { status: 'sold' }), 0); } });
-  else actions.push({ label: 'Move to Watch Box', onClick: () => { w.status = 'owned'; if (!w.purchaseDate) w.purchaseDate = new Date().toISOString().slice(0, 10); changed(); toast('Moved to your Watch Box'); } });
-  actions.push(
-    { label: 'Delete', kind: 'danger', onClick: () => { setTimeout(async () => { if (await confirmModal(`Delete “${w.name}”?`, 'This removes the watch, its photos and all its marks.', 'Delete', true)) { await removeWatch(w); toast('Deleted'); } }, 0); } },
-    { label: 'Edit', onClick: () => { setTimeout(() => openWatchEditor(w), 0); } },
-    { label: 'Close', kind: 'primary' });
-  openModal({ title: w.name, className: 'tall', content: box, actions });
+  if (!w) return;
+  const modal = document.getElementById('modal');
+  if (modal && modal.open) modal.close();
+  if (!document.getElementById('tab-collection').classList.contains('active')) { location.hash = 'collection/' + w.id; return; }
+  import('./detail.js').then((m) => m.openPage(getWatch(w.id) || w));
 }
+
 // Other stages can add rows to the detail view…
 export const detailExtras = [];
 // …whole sections under the facts (e.g. the watch's own wrist/wear panel)…
@@ -575,7 +554,7 @@ export const cardLines = [];
 export const boxSections = [];
 
 /* ---------- Watch Box screen ---------- */
-const root = () => document.getElementById('collection');
+const root = () => document.getElementById('box-list');
 
 function summary(list) {
   let paid = 0, est = 0, gain = 0, nPaid = 0;
@@ -611,21 +590,70 @@ function summary(list) {
   return card;
 }
 
-const SORTS = [
-  ['brand', 'Brand A–Z'], ['valueDesc', 'Value: high to low'], ['newest', 'Newest purchase'], ['oldest', 'Oldest purchase'],
-  ['mostWorn', 'Most worn'], ['leastWorn', 'Least worn'], ['name', 'Name A–Z'],
-];
+const SORTS = [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['name', 'Name A–Z'], ['mostWorn', 'Most worn']];
+const acquired = (w) => w.purchaseDate || (w.added ? new Date(w.added).toISOString().slice(0, 10) : '');
 function sortList(list, sort) {
   const by = {
-    brand: (a, b) => (a.brand || '~').localeCompare(b.brand || '~') || a.name.localeCompare(b.name),
     name: (a, b) => a.name.localeCompare(b.name),
-    valueDesc: (a, b) => (num(b.value) ?? num(b.purchasePrice) ?? num(b.targetPrice) ?? -1) - (num(a.value) ?? num(a.purchasePrice) ?? num(a.targetPrice) ?? -1),
-    newest: (a, b) => (b.purchaseDate || '').localeCompare(a.purchaseDate || ''),
-    oldest: (a, b) => (a.purchaseDate || '9999').localeCompare(b.purchaseDate || '9999'),
-    mostWorn: (a, b) => daysWorn(b.id) - daysWorn(a.id),
-    leastWorn: (a, b) => daysWorn(a.id) - daysWorn(b.id),
-  }[sort] || ((a, b) => a.name.localeCompare(b.name));
+    newest: (a, b) => acquired(b).localeCompare(acquired(a)) || a.name.localeCompare(b.name),
+    oldest: (a, b) => (acquired(a) || '9999').localeCompare(acquired(b) || '9999') || a.name.localeCompare(b.name),
+    mostWorn: (a, b) => daysWorn(b.id) - daysWorn(a.id) || a.name.localeCompare(b.name),
+  }[sort] || ((a, b) => acquired(b).localeCompare(acquired(a)));
   return [...list].sort(by);
+}
+
+/* ---------- Filters: features (all must match), categories (any), movement (any) ---------- */
+const emptyFilters = () => ({ features: [], categories: [], movements: [], hide: false });
+const filtersOf = (view) => (view.filters ||= emptyFilters());
+const activeCount = (f) => f.features.length + f.categories.length + f.movements.length;
+export function matchesFilters(w, f) {
+  const feats = featuresOf(w);
+  if (f.features.length && !f.features.every((x) => feats.includes(x))) return false;
+  if (f.categories.length && !f.categories.some((x) => (w.categories || []).includes(x))) return false;
+  if (f.movements.length && !f.movements.includes(w.movement || '')) return false;
+  return true;
+}
+
+function openFilters(view, onDone) {
+  const f = { ...emptyFilters(), ...filtersOf(view) };
+  f.features = [...f.features]; f.categories = [...f.categories]; f.movements = [...f.movements];
+  const chips = (key, items) => el('div', { class: 'chips' }, items.map(([id, label]) => {
+    const b = el('button', { type: 'button', class: 'chip-btn' + (f[key].includes(id) ? ' on' : ''), 'aria-pressed': String(f[key].includes(id)),
+      onclick: () => { f[key] = f[key].includes(id) ? f[key].filter((x) => x !== id) : [...f[key], id]; b.classList.toggle('on'); b.setAttribute('aria-pressed', String(f[key].includes(id))); } }, label);
+    return b;
+  }));
+  const groups = {};
+  for (const x of allFeatures(d())) (groups[x.group] ||= []).push([x.id, x.label]);
+  const hide = el('input', { type: 'checkbox', class: 'check', checked: f.hide });
+  openModal({
+    title: 'Filter the Watch Box', className: 'tall',
+    content: [
+      el('label', { class: 'field check-field' }, hide, el('span', {}, 'Hide watches that don’t match (otherwise they’re greyed out)')),
+      el('h3', { class: 'sub-title' }, 'Category'), chips('categories', allCategories(d()).map((c) => [c.id, c.label])),
+      el('h3', { class: 'sub-title' }, 'Movement'), chips('movements', MOVEMENTS),
+      el('h3', { class: 'sub-title' }, 'Features'), el('p', { class: 'muted small' }, 'Watches must have every feature you pick.'),
+      ...Object.entries(groups).map(([g, items]) => el('div', { class: 'chip-group' }, el('div', { class: 'eyebrow' }, g === 'custom' ? 'Your own' : g), chips('features', items))),
+    ],
+    actions: [
+      { label: 'Clear all', onClick: () => { view.filters = emptyFilters(); store.save(); onDone(); } },
+      { label: 'Show watches', kind: 'primary', onClick: () => { f.hide = hide.checked; view.filters = f; store.save(); onDone(); } },
+    ],
+  });
+}
+
+function filterBar(view, onChange) {
+  const f = filtersOf(view);
+  const n = activeCount(f);
+  const label = (key, id) => key === 'features' ? (allFeatures(d()).find((x) => x.id === id) || { label: id }).label
+    : key === 'categories' ? (allCategories(d()).find((x) => x.id === id) || { label: id }).label : movementLabel(id) || id;
+  const active = [];
+  for (const key of ['categories', 'movements', 'features']) for (const id of f[key]) {
+    active.push(el('button', { type: 'button', class: 'chip-btn on sm', onclick: () => { f[key] = f[key].filter((x) => x !== id); store.save(); onChange(); } }, label(key, id), ' ×'));
+  }
+  return el('div', { class: 'filter-bar' },
+    el('button', { type: 'button', class: 'btn sm' + (n ? ' primary' : ''), onclick: () => openFilters(view, onChange) }, n ? `Filters · ${n}` : '⚲ Filter'),
+    n ? el('div', { class: 'chips inline' }, active) : null,
+    n ? el('button', { type: 'button', class: 'link-btn', onclick: () => { view.filters = emptyFilters(); store.save(); onChange(); } }, 'Clear all') : null);
 }
 
 function watchCard(w) {
@@ -637,7 +665,7 @@ function watchCard(w) {
   if (w.status === 'wishlist') line = w.targetPrice != null ? `Target ${money(w.targetPrice)}` : '';
   else if (w.status === 'sold') line = w.soldPrice != null ? `Sold ${money(w.soldPrice)}` : 'Sold';
   else line = w.value != null ? money(w.value) : w.purchasePrice != null ? `Paid ${money(w.purchasePrice)}` : '';
-  return el('button', { type: 'button', class: 'watch-card', onclick: () => openWatchDetail(w) },
+  return el('button', { type: 'button', class: 'watch-card', 'data-wid': w.id, onclick: () => openWatchDetail(w) },
     img,
     el('div', { class: 'wc-body' },
       el('div', { class: 'wc-name' }, w.name),
@@ -671,10 +699,18 @@ function wornText(id) {
   return `${days} day${days === 1 ? '' : 's'} worn · past year`;
 }
 
-function slotEl(w, tier) {
+// Tapping a watch presses it into its cushion (~200 ms, then a slight spring back) before its page opens.
+const reducedMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function pressOpen(node, w) {
+  if (reducedMotion()) { openWatchDetail(w); return; }
+  node.classList.remove('pressing'); void node.offsetWidth; node.classList.add('pressing');
+  setTimeout(() => { node.classList.remove('pressing'); openWatchDetail(w); }, 200);
+}
+
+function slotEl(w, tier, dim = false) {
   const status = cardLines.map((f) => f(w)).find(Boolean);
   const model = [w.model, w.reference].filter(Boolean).join(' · ') || (w.brand ? w.name.replace(w.brand, '').trim() : '') || w.name;
-  return el('button', { type: 'button', class: `slot tier-${tier}`, onclick: () => openWatchDetail(w), 'aria-label': w.name },
+  return el('button', { type: 'button', class: `slot tier-${tier}${dim ? ' dim' : ''}`, 'data-wid': w.id, onclick: (e) => pressOpen(e.currentTarget, w), 'aria-label': w.name },
     el('div', { class: 'slot-brand' }, w.brand || w.name),
     el('div', { class: 'slot-cushion' }, faceEl(w)),
     el('div', { class: 'slot-model' }, model),
@@ -682,11 +718,11 @@ function slotEl(w, tier) {
     status ? el('div', { class: 'slot-status ' + (status.cls || '') }, status.text) : null);
 }
 
-function watchBox(all, shown, view, filtering) {
+function watchBox(all, shown, view, filtering, dimmed = null) {
   const tiers = wearTiers(all);
   const slots = Math.max(view.slots || DEFAULT_SLOTS, all.length);
   const inner = el('div', { class: 'wbox-lining' });
-  for (const w of shown) inner.append(slotEl(w, tiers[w.id]));
+  for (const w of shown) inner.append(slotEl(w, tiers[w.id], dimmed && dimmed.has(w.id)));
   if (filtering && !shown.length) inner.append(el('p', { class: 'muted empty-note' }, 'No watches match your search.'));
   if (!filtering) {
     for (let i = all.length; i < slots; i++) {
@@ -714,25 +750,33 @@ export function render() {
   box.innerHTML = '';
   const data = d();
   const view = data.collectionView;
+  if (isLocked()) {
+    box.append(el('div', { class: 'locked-box' },
+      el('div', { class: 'wbox locked' }, el('div', { class: 'wbox-lid' }), el('div', { class: 'wbox-lining' }, ...Array.from({ length: 6 }, () => el('div', { class: 'slot ghost' }, el('div', { class: 'slot-cushion' }))))),
+      el('div', { class: 'locked-over' }, el('div', { class: 'locked-pad' }, '🔒'), el('div', { class: 'locked-t' }, 'Your Watch Box is locked'),
+        el('button', { type: 'button', class: 'btn primary', onclick: padlockTapped }, 'Unlock'))));
+    return;
+  }
   const counts = { owned: 0, wishlist: 0, sold: 0 };
   for (const w of data.watches) counts[w.status || 'owned']++;
 
   for (const f of bannerHooks) { const b = f(); if (b) box.append(b); }
 
-  const tabs = el('div', { class: 'seg seg3' }, [['owned', 'Owned'], ['wishlist', 'Wishlist'], ['sold', 'Sold']].map(([v, lab]) =>
+  const tabs = el('div', { class: 'seg seg3 box-tabs' }, [['owned', 'Owned'], ['wishlist', 'Wishlist'], ['sold', 'Past watches']].map(([v, lab]) =>
     el('button', { type: 'button', class: 'seg-btn' + (view.tab === v ? ' active' : ''), onclick: () => { view.tab = v; store.save(); render(); } }, `${lab} (${counts[v]})`)));
   box.append(tabs);
 
   const owned = view.tab === 'owned';
   const list = data.watches.filter((w) => (w.status || 'owned') === view.tab);
+  if (!SORTS.some(([v]) => v === view.sort)) view.sort = 'newest';
 
   const search = el('input', { type: 'search', class: 'input', placeholder: 'Search', value: view.q || '', 'aria-label': 'Search watches',
     oninput: (e) => { view.q = e.target.value; draw(); } });
   const sort = el('select', { class: 'input', 'aria-label': 'Sort', onchange: (e) => { view.sort = e.target.value; store.save(); draw(); } },
     SORTS.map(([v, lab]) => el('option', { value: v, selected: view.sort === v }, lab)));
-  if (list.length) box.append(el('div', { class: 'coll-tools' }, search, sort));
+  if (list.length) box.append(el('div', { class: 'coll-tools' }, search, sort), filterBar(view, () => render()));
 
-  const addLabel = view.tab === 'wishlist' ? '+ Add to wishlist' : view.tab === 'sold' ? '+ Add a sold watch' : '+ Add a watch';
+  const addLabel = view.tab === 'wishlist' ? '+ Add to wishlist' : view.tab === 'sold' ? '+ Add a past watch' : '+ Add a watch';
   box.append(el('button', { type: 'button', class: 'btn primary wide', onclick: () => addWatch(view.tab) }, addLabel));
 
   const area = el('div', {});
@@ -743,13 +787,19 @@ export function render() {
     let shown = list;
     if (q) shown = list.filter((w) => [w.name, w.brand, w.model, w.reference, w.nickname, w.calibre].some((x) => x && String(x).toLowerCase().includes(q)));
     shown = sortList(shown, view.sort);
-    if (owned) { area.append(watchBox(list, shown, view, !!q)); return; }
+    const f = filtersOf(view);
+    let dimmed = null;
+    if (activeCount(f)) {
+      if (f.hide) shown = shown.filter((w) => matchesFilters(w, f));
+      else dimmed = new Set(shown.filter((w) => !matchesFilters(w, f)).map((w) => w.id));
+    }
+    if (owned) { area.append(watchBox(list, shown, view, !!q || (activeCount(f) > 0 && f.hide), dimmed)); return; }
     const grid = el('div', { class: 'watch-grid' });
     if (!shown.length) {
       grid.append(el('p', { class: 'muted empty-note' }, q ? 'No watches match your search.' :
-        view.tab === 'wishlist' ? 'Nothing on your wishlist yet.' : 'No sold or traded watches yet.'));
+        view.tab === 'wishlist' ? 'Nothing on your wishlist yet.' : 'No past watches yet. Watches you sell or archive appear here.'));
     }
-    for (const w of shown) grid.append(watchCard(w));
+    for (const w of shown) { const c = watchCard(w); if (dimmed && dimmed.has(w.id)) c.classList.add('dim'); grid.append(c); }
     area.append(grid);
   }
   draw();
@@ -762,8 +812,20 @@ export const bannerHooks = [];
 
 let visible = false;
 export function initCollection() {
+  const pad = document.getElementById('box-lock');
+  const drawPad = () => { if (pad) { pad.textContent = isLocked() ? '🔒' : lockEnabled() ? '🔓' : '🔒'; pad.classList.toggle('off', !lockEnabled()); pad.setAttribute('aria-label', isLocked() ? 'Unlock Watch Box' : lockEnabled() ? 'Watch Box lock' : 'Set up a Watch Box lock'); } };
+  if (pad) pad.addEventListener('click', padlockTapped);
+  onLockChange(() => { drawPad(); if (visible) render(); });
+  drawPad();
   store.on('watches', () => { if (visible) render(); });
   store.on('wear', () => { if (visible) render(); });
 }
-export function showCollection() { visible = true; render(); }
+export function showCollection(sub) {
+  visible = true; render();
+  import('./detail.js').then((m) => {
+    if (sub && getWatch(sub)) m.openPage(getWatch(sub));
+    else if (!sub && m.pageOpenId()) m.closePage();
+
+  });
+}
 export function hideCollection() { visible = false; }

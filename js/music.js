@@ -1,12 +1,12 @@
 // Alarm music, composed for this app and synthesised live on the phone with Web Audio, so it's
 // royalty-free by construction (no recordings, no downloads, works offline).
 //   soft   – spa: slow warm pads, glassy bells with echo, distant waves
-//   medium – bright pop: four-on-the-floor beat, bouncy bass, chord stabs, a catchy hook
-//   harsh  – heavy rock: distorted palm-muted power-chord riff, double kick, crashes
+//   medium – a classic digital alarm clock (beep-beep-beep-beep)
+//   harsh  – an old twin-bell wind-up alarm clock ringing flat out
 export const TONES = [
   ['soft', 'Soft — relaxing spa music'],
-  ['medium', 'Medium — bright, upbeat pop'],
-  ['harsh', 'Harsh — heavy rock (get up!)'],
+  ['medium', 'Medium — classic alarm clock beeps'],
+  ['harsh', 'Harsh — loud ringing bell clock (get up!)'],
 ];
 export const TONE_SHORT = { soft: 'Soft', medium: 'Medium', harsh: 'Harsh' };
 
@@ -53,30 +53,8 @@ function voice(ctx, dest, { type = 'sine', f, t, dur, vol, a = 0.01, r = 0.1, de
   return o;
 }
 
-function hit(ctx, dest, { t, dur, vol, type = 'highpass', f = 7000, q = 0.7 }) {
-  const s = ctx.createBufferSource();
-  s.buffer = noise(ctx);
-  const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(fl).connect(g).connect(dest);
-  s.start(t, Math.random()); s.stop(t + dur + 0.02);
-}
 
-function kick(ctx, dest, t, vol, top = 150) {
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  o.frequency.setValueAtTime(top, t);
-  o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
-  o.connect(g).connect(dest); o.start(t); o.stop(t + 0.4);
-}
 
-function snare(ctx, dest, t, vol) {
-  hit(ctx, dest, { t, dur: 0.2, vol, type: 'bandpass', f: 1900, q: 0.8 });
-  voice(ctx, dest, { type: 'triangle', f: 190, t, dur: 0.01, vol: vol * 0.6, a: 0.002, r: 0.1 });
-}
 
 function echo(ctx, dest, time, fb, tone) {
   const inp = ctx.createGain(), dl = ctx.createDelay(2), f = ctx.createGain(), lp = ctx.createBiquadFilter();
@@ -100,6 +78,7 @@ function soft(ctx, bus) {
   // Fmaj9 · C/E add9 · Dm9 · B♭maj9 — 8 seconds each
   const CH = [[53, 57, 60, 64, 67], [52, 55, 60, 62, 67], [50, 53, 57, 60, 64], [46, 53, 57, 60, 62]];
   const BELL = [0, null, 2, null, null, 4, null, 1, null, 3, null, null, 2, null, 4, null];
+  const BELL2 = [4, null, null, 3, null, 2, null, null, 1, null, 2, null, 4, null, null, 3];   // second minute: a different melody
   return {
     bpm: 60, div: 2,
     step(s, t, sd) {
@@ -113,7 +92,8 @@ function soft(ctx, bus) {
         seaG.gain.setTargetAtTime(0.05, t, 1.6);
         seaG.gain.setTargetAtTime(0.008, t + 4, 1.8);
       }
-      const b = BELL[i];
+      const second = Math.floor(s / 64) % 2 === 1;
+      const b = (second ? BELL2 : BELL)[i];
       if (b != null && !(ci === 3 && i > 8)) {
         const f = hz(ch[b] + 12 + (s % 32 > 15 && b === 4 ? 12 : 0));
         voice(ctx, space, { type: 'sine', f, t, dur: 0.01, vol: 0.07, a: 0.004, r: 2.4 });
@@ -125,88 +105,65 @@ function soft(ctx, bus) {
   };
 }
 
-/* ---------- Medium: bright pop ---------- */
-function medium(ctx, bus) {
-  const lead = echo(ctx, bus, 0.39, 0.25, 3000);   // dotted-eighth echo at 116 bpm
-  const ROOT = [36, 43, 45, 41];                     // C · G · Am · F
-  const TRI = [[60, 64, 67], [59, 62, 67], [57, 60, 64], [57, 60, 65]];
-  const BASS = [0, null, 12, null, 0, null, 12, 0, null, 0, 12, null, 0, null, 12, 7];
-  const HOOK = [
-    [[0, 72, 2], [2, 76, 2], [4, 79, 3], [8, 76, 2], [10, 77, 2], [12, 76, 2], [14, 74, 2]],
-    [[0, 74, 2], [2, 71, 2], [4, 74, 3], [8, 79, 4], [12, 77, 2], [14, 76, 2]],
-    [[0, 72, 2], [2, 76, 2], [4, 81, 3], [8, 79, 2], [10, 76, 2], [12, 77, 2], [14, 76, 2]],
-    [[0, 77, 3], [4, 76, 2], [6, 74, 2], [8, 72, 6], [14, 74, 2]],
-  ];
-  return {
-    bpm: 116, div: 4,
-    step(s, t, sd) {
-      const bar = Math.floor(s / 16) % 4, i = s % 16, loop = Math.floor(s / 64);
-      if (i % 4 === 0) kick(ctx, bus, t, 0.8);
-      if (i === 4 || i === 12) { hit(ctx, bus, { t, dur: 0.16, vol: 0.32, type: 'bandpass', f: 1500, q: 1 }); hit(ctx, bus, { t: t + 0.012, dur: 0.12, vol: 0.22, type: 'bandpass', f: 1200 }); }
-      hit(ctx, bus, { t, dur: 0.04, vol: i % 4 === 2 ? 0.12 : 0.04, f: 8000 });
-      const bn = BASS[i];
-      if (bn != null) voice(ctx, bus, { type: 'square', f: hz(ROOT[bar] + bn), t, dur: sd * 0.8, vol: 0.09, a: 0.005, r: 0.06, lp: 900, lpTo: 300 });
-      if (i === 2 || i === 6 || i === 10 || i === 14 || (i === 7 && bar === 3)) {
-        for (const n of TRI[bar]) {
-          voice(ctx, bus, { type: 'sawtooth', f: hz(n), t, dur: sd * 1.2, vol: 0.028, a: 0.004, r: 0.08, lp: 2600, lpTo: 700, detune: -7 });
-          voice(ctx, bus, { type: 'sawtooth', f: hz(n), t, dur: sd * 1.2, vol: 0.028, a: 0.004, r: 0.08, lp: 2600, lpTo: 700, detune: 7 });
-        }
-      }
-      if (s >= 32) {   // the hook comes in after two bars
-        for (const [st, n, len] of HOOK[bar]) {
-          if (st !== i) continue;
-          const up = loop % 4 === 3 ? 12 : 0;
-          voice(ctx, lead, { type: 'square', f: hz(n + up), t, dur: sd * len * 0.85, vol: 0.045, a: 0.01, r: 0.12, lp: 3800 });
-          voice(ctx, lead, { type: 'triangle', f: hz(n + 12 + up), t, dur: sd * len * 0.85, vol: 0.03, a: 0.01, r: 0.12 });
-        }
-      }
-    },
-  };
+/* ---------- Medium and Harsh: real alarm-clock sounds, made sample by sample ----------
+ These are worked out directly as audio samples (no music engine), which is quick and sounds like
+ the real thing:
+   medium – a classic digital bedside alarm: four short beeps, a pause, repeat
+   harsh  – an old wind-up twin-bell alarm clock: a hammer rattling between two metal bells,
+            modelled as ringing metal (each bell's own overtones), with mechanical clatter */
+function beepAlarm(rate) {
+  const cycle = 1.2, loops = 10, n = Math.round(rate * cycle * loops), d = new Float32Array(n);
+  const f = 1046.5;                                           // C6: clear without being shrill
+  for (let i = 0; i < n; i++) {
+    const t = (i / rate) % cycle;
+    const k = Math.floor(t / 0.16), u = t - k * 0.16;          // 4 beeps, each 0.09 s on / 0.07 s off
+    if (k > 3 || u > 0.09) continue;
+    const env = Math.min(1, u / 0.004, (0.09 - u) / 0.006);    // soft edges: no clicks
+    const ph = 2 * Math.PI * f * (i / rate);
+    d[i] = env * (Math.sin(ph) + 0.32 * Math.sin(3 * ph) + 0.12 * Math.sin(5 * ph) + 0.05 * Math.sin(7 * ph)) * 0.7;   // piezo-buzzer character
+  }
+  return d;
 }
 
-/* ---------- Harsh: heavy rock ---------- */
-function harsh(ctx, bus) {
-  // Guitar chain: pre-gain → waveshaper distortion → "cab" filters.
-  const pre = ctx.createGain(); pre.gain.value = 3;
-  const sh = ctx.createWaveShaper();
-  const k = 80, c = new Float32Array(2048);
-  for (let i = 0; i < c.length; i++) { const x = (i * 2) / c.length - 1; c[i] = ((1 + k) * x) / (1 + k * Math.abs(x)); }
-  sh.curve = c; sh.oversample = '4x';
-  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 90;
-  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200;
-  const mid = ctx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 900; mid.gain.value = -5;
-  const amp = ctx.createGain(); amp.gain.value = 0.22;
-  pre.connect(sh).connect(hp).connect(mid).connect(lp).connect(amp).connect(bus);
-  // [step, root (MIDI), length in 16ths, accent]
-  const A = [[0, 40, 1, 0], [2, 40, 1, 0], [3, 40, 1, 0], [4, 40, 1, 0], [6, 40, 1, 0], [7, 40, 1, 0], [8, 43, 3, 1], [11, 40, 1, 0], [12, 45, 2, 1], [14, 46, 2, 1]];
-  const RIFF = [
-    A,
-    [...A.slice(0, 8), [12, 43, 2, 1], [14, 41, 2, 1]],
-    A,
-    [[0, 40, 1, 0], [1, 40, 1, 0], [2, 40, 1, 0], [3, 40, 1, 0], [4, 40, 1, 0], [6, 40, 1, 0], [8, 38, 4, 1], [12, 41, 4, 1]],
-  ];
-  return {
-    bpm: 160, div: 4,
-    step(s, t, sd) {
-      const bar = Math.floor(s / 16) % 4, i = s % 16, loop = Math.floor(s / 64);
-      for (const [st, n, len, acc] of RIFF[bar]) {
-        if (st !== i) continue;
-        const dur = acc ? sd * len * 0.95 : sd * 0.55;
-        const tone = acc ? 5000 : 1100;      // palm-muted chugs are darker
-        for (const [iv, v] of [[0, 0.5], [7, 0.35], [12, 0.25]]) {
-          voice(ctx, pre, { type: 'sawtooth', f: hz(n + iv), t, dur, vol: v, a: 0.003, r: acc ? 0.12 : 0.03, detune: -8, lp: tone });
-          voice(ctx, pre, { type: 'sawtooth', f: hz(n + iv), t, dur, vol: v * 0.8, a: 0.003, r: acc ? 0.12 : 0.03, detune: 9, lp: tone });
-        }
-        voice(ctx, bus, { type: 'square', f: hz(n - 12), t, dur, vol: 0.12, a: 0.004, r: 0.05, lp: 500 });
+function bellAlarm(rate) {
+  const cycle = 3, ringFor = 2.4, loops = 3, n = Math.round(rate * cycle * loops), d = new Float32Array(n);
+  // Two slightly mistuned bells (that clash is what makes them so hard to ignore).
+  const bells = [2050, 2390].map((f0) => [[1, 1, 0.9], [1.59, 0.6, 0.55], [2.14, 0.45, 0.4], [2.65, 0.32, 0.3], [3.17, 0.24, 0.22], [4.07, 0.14, 0.15]]
+    .filter(([r]) => f0 * r < rate * 0.45)
+    .map(([r, amp, decay]) => {
+      const w = 2 * Math.PI * f0 * r / rate, rr = Math.exp(-1 / (decay * rate));
+      return { c: 2 * rr * Math.cos(w), r2: rr * rr, amp, y1: 0, y2: 0 };
+    }));
+  const hammerHz = 16;                                       // strikes per second on each bell
+  let clatter = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / rate, tc = t % cycle;
+    const ringing = tc < ringFor;
+    let out = 0;
+    for (let b = 0; b < 2; b++) {
+      // The hammer hits bell 0, then bell 1, half a stroke later.
+      let x = 0;
+      if (ringing) {
+        const phase = (tc * hammerHz + b * 0.5) % 1, prev = ((tc - 1 / rate) * hammerHz + b * 0.5) % 1;
+        if (phase < prev) { x = 0.6 + Math.random() * 0.4; clatter = 1; }
       }
-      // Drums: double kick on 16ths in the second half of each loop, 8ths otherwise.
-      if (i % 2 === 0 || bar >= 2) kick(ctx, bus, t, 0.85, 180);
-      if (i === 4 || i === 12) snare(ctx, bus, t, 0.6);
-      if (i % 2 === 0) hit(ctx, bus, { t, dur: 0.07, vol: 0.09, f: 9000 });
-      if (i === 0 && (bar === 0 || bar === 2)) hit(ctx, bus, { t, dur: 1.4, vol: 0.28, f: 5000 });
-      if (bar === 3 && i >= 12 && loop % 2) snare(ctx, bus, t, 0.45);   // fill
-    },
-  };
+      for (const m of bells[b]) {
+        const y = m.c * m.y1 - m.r2 * m.y2 + x * m.amp;
+        m.y2 = m.y1; m.y1 = y; out += y;
+      }
+    }
+    clatter *= Math.exp(-1 / (0.004 * rate));               // short metallic tick of the hammer
+    out += clatter * (Math.random() * 2 - 1) * 0.6;
+    d[i] = Math.tanh(out * 0.09) ;                           // driven hard, like a cheap clock speaker... or a real bell
+  }
+  return d;
+}
+
+const SAMPLED = { medium: [beepAlarm, 22050], harsh: [bellAlarm, 44100] };
+const sampledCache = {};
+function sampled(tone) {
+  if (!sampledCache[tone]) { const [fn, rate] = SAMPLED[tone]; sampledCache[tone] = { rate, data: fn(rate) }; }
+  return sampledCache[tone];
 }
 
 /* ---------- Chime: the medication reminder ----------
@@ -228,19 +185,31 @@ function chime(ctx, bus) {
   };
 }
 
-const STYLES = { soft, medium, harsh, chime };
+const STYLES = { soft, chime };
 
 /**
  * Start a tone looping. Returns { setVolume(v), stop() }.
  * Nothing is scheduled more than half a second ahead, so stop() is immediate.
  */
 export function playTone(ctx, tone, volume = 0.6) {
+  tone = tone === 'chime' ? 'chime' : normTone(tone);
+  if (SAMPLED[tone]) {
+    const { rate, data } = sampled(tone);
+    const buf = ctx.createBuffer(1, data.length, rate); buf.copyToChannel(data, 0);
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const g = ctx.createGain(); g.gain.value = volume;
+    src.connect(g).connect(ctx.destination); src.start();
+    return {
+      setVolume(v) { g.gain.setTargetAtTime(v, ctx.currentTime, 0.3); },
+      stop() { try { g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.03); src.stop(ctx.currentTime + 0.2); } catch (e) { /* gone */ } },
+    };
+  }
   const out = ctx.createGain(); out.gain.value = volume;
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.2;
   const bus = ctx.createGain();
   bus.connect(comp).connect(out).connect(ctx.destination);
-  const S = (STYLES[tone] || STYLES[normTone(tone)])(ctx, bus);
+  const S = STYLES[tone](ctx, bus);
   const sd = 60 / S.bpm / S.div;
   let s = 0, next = ctx.currentTime + 0.08, stopped = false;
   const pump = () => {
@@ -265,22 +234,13 @@ export function playTone(ctx, tone, volume = 0.6) {
  iOS can leave live Web Audio silent after the app has been interrupted (it still says "running").
  Ordinary audio playback is far more dependable there, so each tone is recorded once, on the phone,
  into a short seamless loop (a WAV file in memory) that the alarm plays on repeat. */
-const TEMPO = { soft: [60, 2], medium: [116, 4], harsh: [160, 4], chime: [60, 2] };
-const LOOP = { soft: [64, 0, 0.7], medium: [128, 64, 0.85], harsh: [128, 0, 0.95], chime: [16, 0, 0.8] };   // steps, first step, peak level
+const TEMPO = { soft: [60, 2], chime: [60, 2] };
+const LOOP = { soft: [128, 0, 0.7], chime: [16, 0, 0.8] };   // soft ≈ 64 s, chime 8 s   // steps, first step, peak level
 
-export async function renderTone(tone, rate = 22050) {
-  const [steps, from, peak] = LOOP[tone];
-  const [bpm, div] = TEMPO[tone];
-  const sd = 60 / bpm / div, secs = steps * sd;
-  const ctx = new OfflineAudioContext(1, Math.ceil(secs * rate), rate);
-  const comp = ctx.createDynamicsCompressor();
-  comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.2;
-  const bus = ctx.createGain();
-  bus.connect(comp).connect(ctx.destination);
-  const S = STYLES[tone](ctx, bus);
-  for (let i = 0; i < steps; i++) S.step(from + i, 0.01 + i * sd, sd);
-  const buf = await ctx.startRendering();
-  const d = buf.getChannelData(0);
+/** Bump when any tone's music changes, so phones record the new version. */
+export const TONES_VERSION = 4;
+
+function wavUrl(d, rate, peak) {
   let pk = 0; for (let i = 0; i < d.length; i++) pk = Math.max(pk, Math.abs(d[i]));
   const k = pk > 0 ? peak / pk : 1;                      // every tone comes out clearly audible
   const fade = Math.floor(rate * 0.01);                   // tiny fades so the loop point doesn't click
@@ -295,4 +255,20 @@ export async function renderTone(tone, rate = 22050) {
     v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i] * k * g)) * 32767, true);
   }
   return URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+}
+
+export async function renderTone(tone, rate = 22050) {
+  if (SAMPLED[tone]) { const sm = sampled(tone); return wavUrl(sm.data, sm.rate, tone === 'harsh' ? 0.98 : 0.85); }
+  const [steps, from, peak] = LOOP[tone];
+  const [bpm, div] = TEMPO[tone];
+  const sd = 60 / bpm / div, secs = steps * sd;
+  const ctx = new OfflineAudioContext(1, Math.ceil(secs * rate), rate);
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.2;
+  const bus = ctx.createGain();
+  bus.connect(comp).connect(ctx.destination);
+  const S = STYLES[tone](ctx, bus);
+  for (let i = 0; i < steps; i++) S.step(from + i, 0.01 + i * sd, sd);
+  const buf = await ctx.startRendering();
+  return wavUrl(buf.getChannelData(0), rate, peak);
 }
