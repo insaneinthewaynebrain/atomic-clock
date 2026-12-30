@@ -26,7 +26,8 @@ final class PhoneAlarms {
         var forPage: [String: Any] { ["on": on, "denied": denied, "failed": failed, "events": events.map { ["key": $0.key, "did": $0.did, "at": $0.at] }] }
     }
 
-    private let manager = AlarmManager.shared
+    /// Apple's one shared manager, made to be called from anywhere but not yet marked that way.
+    nonisolated(unsafe) private let manager = AlarmManager.shared
     private var last: Task<Outcome, Never>?
     private var quietUntil = Date.distantPast
 
