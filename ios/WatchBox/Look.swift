@@ -63,11 +63,13 @@ struct Backdrop: View {
 /// A scrolling page: backdrop, and content kept to a readable width on big or unfolded screens.
 struct Page<Content: View>: View {
     var glowing = false
+    /// Room for the floating buttons, so the last thing on the page can always be scrolled clear of them.
+    var clearance: CGFloat = 96
     @ViewBuilder var content: Content
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) { content }
-                .frame(maxWidth: 640).padding(.horizontal, 18).padding(.bottom, 24).frame(maxWidth: .infinity)
+                .frame(maxWidth: 640).padding(.horizontal, 18).padding(.bottom, clearance).frame(maxWidth: .infinity)
         }
         .background(Backdrop(glowing: glowing))
         .toolbarBackground(.hidden, for: .navigationBar)

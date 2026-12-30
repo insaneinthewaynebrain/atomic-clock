@@ -37,7 +37,7 @@ struct TodayView: View {
                         Spacer(minLength: 0)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    WatchPicture(watch: w, height: 300).frame(width: 150, alignment: .leading)
+                    WatchPicture(watch: w, height: 350).fixedSize().frame(width: 172, height: 300, alignment: .leading)
                 }
                 .frame(height: 300)
             }

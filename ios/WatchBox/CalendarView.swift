@@ -21,9 +21,11 @@ struct CalendarView: View {
                 Button("Later month", systemImage: "chevron.right") { move(1) }.labelStyle(.iconOnly).frame(width: 44, height: 44).disabled(isNow)
             }
             LazyVGrid(columns: Array(repeating: GridItem(spacing: 5), count: 7), spacing: 5) {
-                ForEach(0..<7, id: \.self) { Text(cal.veryShortStandaloneWeekdaySymbols[($0 + cal.firstWeekday - 1) % 7]).font(.caption).opacity(0.7).accessibilityHidden(true) }
-                ForEach(0..<lead, id: \.self) { _ in Color.clear.accessibilityHidden(true) }.id("lead-\(month)")
-                ForEach(days.indices, id: \.self) { i in cell(days[i], worn[i]) }
+                ForEach((0..<7).map { $0 - 100 }, id: \.self) { Text(cal.veryShortStandaloneWeekdaySymbols[($0 + 100 + cal.firstWeekday - 1) % 7]).font(.caption).opacity(0.7).accessibilityHidden(true) }
+                // One list for the empty squares and the days: two lists numbered from 0 would clash and hide days.
+                ForEach(-lead..<count, id: \.self) { i in
+                    if i < 0 { Color.clear.aspectRatio(1, contentMode: .fit).accessibilityHidden(true) } else { cell(days[i], worn[i]) }
+                }
             }
             let totals = Dictionary(grouping: worn.compactMap { $0 }, by: \.id).map { (watch: $0.value[0], days: $0.value.count) }.sorted { ($0.days, $1.watch.name) > ($1.days, $0.watch.name) }
             VStack(alignment: .leading, spacing: 12) {
@@ -45,10 +47,12 @@ struct CalendarView: View {
 
     private func cell(_ day: Date, _ watch: Watch?) -> some View {
         let c = watch.map(DialColour.of), today = Calendar.current.isDateInToday(day)
-        return Text(day.formatted(.dateTime.day())).font(.callout.weight(.semibold)).monospacedDigit()
-            .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
-            .foregroundStyle(c?.ink ?? .white.opacity(0.6)).background(c?.light ?? .white.opacity(0.08), in: .rect(cornerRadius: 13))
+        return RoundedRectangle(cornerRadius: 13).fill(c?.light ?? .white.opacity(0.08)).aspectRatio(1, contentMode: .fit)
+            .overlay {
+                Text(day.formatted(.dateTime.day())).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                    .foregroundStyle(c?.ink ?? .white.opacity(0.65))
+            }
             .overlay { if today { RoundedRectangle(cornerRadius: 13).strokeBorder(.white, lineWidth: 2.5) } }
-            .accessibilityLabel(day.formatted(.dateTime.day().month(.wide))).accessibilityValue(watch?.name ?? "Nothing worn")
+            .accessibilityElement(children: .ignore).accessibilityLabel(day.formatted(.dateTime.day().month(.wide))).accessibilityValue(watch?.name ?? "Nothing worn")
     }
 }

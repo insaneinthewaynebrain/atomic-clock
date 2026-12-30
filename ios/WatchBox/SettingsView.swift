@@ -9,7 +9,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Page {
+            Page(clearance: 24) {
                 Text("Choose your look").font(.title2.weight(.medium))
                 HStack(spacing: 12) { ForEach(Look.all) { choice($0) } }
                 Text("Your watches").font(.title2.weight(.medium)).padding(.top, 12)

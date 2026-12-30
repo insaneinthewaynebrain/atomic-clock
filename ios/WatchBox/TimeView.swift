@@ -60,11 +60,11 @@ struct TimeView: View {
                     }
                 }
                 VStack(spacing: 0) {
-                    Text("\(left)").font(.system(size: 108, weight: .light)).monospacedDigit()
+                    Text("\(left)").font(.system(size: 96, weight: .light)).monospacedDigit()
                     Text("seconds to \(next.formatted(date: .omitted, time: .shortened))")
                 }
             }
-            .frame(height: 292)
+            .frame(height: 256)
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(status).font(.subheadline)
