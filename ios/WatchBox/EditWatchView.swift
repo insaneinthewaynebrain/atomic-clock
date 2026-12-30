@@ -41,7 +41,7 @@ struct EditWatchView: View {
                     .frame(maxWidth: .infinity)
                 }
                 Section {
-                    LabeledContent("Name") { TextField("", text: $w.name, prompt: Text("What you call it")).multilineTextAlignment(.trailing).accessibilityLabel("Name") }
+                    LabeledContent("Name") { TextField("", text: $w.name, prompt: Text("What you call it")).multilineTextAlignment(.trailing) }
                     field("Brand", \.brand)
                     field("Reference", \.reference)
                     field("Dial colour", \.dial)
@@ -111,11 +111,11 @@ struct EditWatchView: View {
     }
     /// The label stays put once the box is filled in, so it's always clear what an answer is for.
     private func field(_ title: String, _ key: WritableKeyPath<Watch, String?>) -> some View {
-        LabeledContent(title) { TextField("", text: text(key), prompt: Text("Add")).multilineTextAlignment(.trailing).accessibilityLabel(title) }
+        LabeledContent(title) { TextField("", text: text(key), prompt: Text("Add")).multilineTextAlignment(.trailing) }
     }
     private func number(_ title: String, _ key: WritableKeyPath<Watch, Double?>) -> some View {
         LabeledContent(title) {
-            TextField("", value: Binding(get: { w[keyPath: key] }, set: { w[keyPath: key] = $0 }), format: .number, prompt: Text("Add")).keyboardType(.decimalPad).multilineTextAlignment(.trailing).accessibilityLabel(title)
+            TextField("", value: Binding(get: { w[keyPath: key] }, set: { w[keyPath: key] = $0 }), format: .number, prompt: Text("Add")).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
         }
     }
 }
