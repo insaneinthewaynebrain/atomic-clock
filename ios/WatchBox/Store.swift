@@ -14,6 +14,9 @@ import WatchCore
     /// Set when the records file couldn't be read. The damaged file is kept, never overwritten.
     private(set) var damagedCopy: URL?
 
+    #if DEBUG
+    @ObservationIgnored private var testReport = ""
+    #endif
     private let folder: URL
     private var file: URL { folder.appending(path: "watches.json") }
     private var pictures: URL { folder.appending(path: "Files", directoryHint: .isDirectory) }
@@ -37,6 +40,17 @@ import WatchCore
         if let test = UserDefaults.standard.string(forKey: "testData") {
             let store = Store(folder: .temporaryDirectory.appending(path: "test-\(UUID().uuidString)", directoryHint: .isDirectory))
             if test == "sample" { store.addSamples() }
+            if test == "import" {
+                store.addSamples() // they must give way to the real collection
+                Task {
+                    do { store.testReport = "\(try await store.importBackup(.documentsDirectory.appending(path: "test-import.json")))" }
+                    catch { store.testReport = "failed: \(error)" }
+                    let files = (try? FileManager.default.contentsOfDirectory(atPath: store.pictures.path).count) ?? -1
+                    let again = Store(folder: store.folder)
+                    store.testReport += " files=\(files) reopened=\(again.saved.watches.count) wears=\(again.saved.wears.count) samples=\(again.hasSamples)"
+                    try? store.testReport.write(to: .documentsDirectory.appending(path: "test-report.txt"), atomically: true, encoding: .utf8)
+                }
+            }
             return store
         }
         #endif
