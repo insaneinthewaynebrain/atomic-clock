@@ -1,5 +1,6 @@
 // Watch photos: shrunk on the phone and kept in IndexedDB (too big for localStorage).
 import { uid } from './store.js';
+import { native } from './native.js';
 
 const DB = 'atomic-clock';
 const STORE = 'photos';
@@ -28,7 +29,7 @@ function tx(mode, fn) {
     t.oncomplete = () => resolve(result);
     // The error can be null here, and Safari's own wording means nothing to most people. Private Browsing refuses photos.
     const fail = (e) => reject(new Error((e.target?.error || t.error)?.name === 'QuotaExceededError' ? 'There isn’t enough space on this phone to save that.'
-      : 'That couldn’t be saved. Photos don’t work in Private Browsing — open the app from your Home Screen.'));
+      : native ? 'That couldn’t be saved. Please try again.' : 'That couldn’t be saved. Photos don’t work in Private Browsing — open the app from your Home Screen.'));
     t.onerror = fail;
     t.onabort = fail;
   }));

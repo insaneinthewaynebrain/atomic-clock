@@ -7,6 +7,7 @@ import { playTone, RAMP, normTone, TONES } from './music.js';
 import { speak, stopSpeaking } from './wakewords.js';
 import * as alarmSound from './alarmsound.js';
 import { keepAwake, allowSleep, setEdge } from './keepawake.js';
+import { native } from './native.js';
 
 const GIVE_UP_MS = 10 * 60 * 1000;
 const $ = (id) => document.getElementById(id);
@@ -44,6 +45,7 @@ export function ringAlert(opts) {
   alarmSound.start(toneName, RAMP[toneName][0]).then((ok) => {
     if (cur !== mine) { if (ok) alarmSound.stop(); return; }
     mode = ok ? 'element' : 'webaudio';
+    if (ok) native?.call('alarm.quiet');      // this screen has the sound, so the iPhone's own alert can stop
     beat();
   });
   nextMsgAt = Date.now() + 2500;
@@ -93,6 +95,7 @@ function beat() {
 }
 
 function finish(fn) {
+  native?.call('alarm.quiet');
   clearInterval(timer); timer = null;
   player?.stop(); player = null;
   stopBackup(); backupOn = false;

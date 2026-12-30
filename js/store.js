@@ -1,5 +1,6 @@
 // All app data lives in one localStorage entry.
 import { migrateWatch } from './model.js';
+import { native } from './native.js';
 const KEY = 'atomic-clock-data-v1';
 
 function defaults() {
@@ -72,6 +73,7 @@ export function save() {
     catch (e2) { ok = false; console.warn('Could not save data', e2); }
   }
   if (ok !== saved) { saved = ok; emit('saved'); }
+  if (native) { native.keepCopy(KEY); emit('change'); }
   return ok;
 }
 let saved = true;

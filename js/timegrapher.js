@@ -2,6 +2,7 @@
 // detects ticks and estimates rate (s/day) and beat error (ms).
 // The screen is a 4-step guide; the measurement itself runs full screen
 // (10-second countdown → 2-minute live reading → summary).
+import { settingsPath } from './native.js';
 import * as store from './store.js';
 import { el, toast, signed } from './ui.js';
 import { ownedWatches, getWatch, detailExtras } from './collection.js';
@@ -280,8 +281,8 @@ function setSession(type) {
 }
 
 const MIC_ERRORS = {
-  NotAllowedError: 'Microphone permission was declined. On iPhone: Settings → Apps → Safari → Microphone → Ask or Allow, then reopen the app and try again.',
-  SecurityError: 'Microphone permission was declined. On iPhone: Settings → Apps → Safari → Microphone → Ask or Allow, then reopen the app and try again.',
+  NotAllowedError: `Microphone permission was declined. On iPhone: ${settingsPath('Microphone')} → Ask or Allow, then reopen the app and try again.`,
+  SecurityError: `Microphone permission was declined. On iPhone: ${settingsPath('Microphone')} → Ask or Allow, then reopen the app and try again.`,
   NotFoundError: 'No microphone was found.',
   NotReadableError: 'The microphone is busy — close any call, voice memo or video app and try again.',
   AbortError: 'The microphone is busy — close any call, voice memo or video app and try again.',

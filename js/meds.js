@@ -8,6 +8,7 @@ import * as store from './store.js';
 import { el, pad, toast, confirmModal, openModal } from './ui.js';
 import { unlockAudio } from './countdown.js';
 import { ringAlert } from './ring.js';
+import { native } from './native.js';
 import { primeSpeech } from './wakewords.js';
 
 const MAX_MEDS = 20;
@@ -145,6 +146,7 @@ export function checkMeds(meds, changed) {
   for (const m of meds) {
     if (!m.endAt || m.rang || t < m.endAt) continue;
     m.rang = true; store.save(); changed();
+    if (native?.alarmsOn && t - m.endAt > 5000) continue;      // the iPhone has already rung this one
     const name = m.name || 'medication';
     ringAlert({
       icon: '💊', title: `Your ${name} timer has ended`,
@@ -389,7 +391,7 @@ export function viewMeds(box, rerender, meds) {
   box.append(
     el('div', { class: 'notice warn med-safety' },
       el('b', {}, 'Always follow the packet or leaflet, and your doctor’s or pharmacist’s advice. '),
-      'This is a reminder only — it can’t tell whether a medicine is right for you, and it only rings while the app is open.',
+      `This is a reminder only — it can’t tell whether a medicine is right for you${native ? '. It rings when the phone is locked, as long as alarms are allowed for this app.' : ', and it only rings while the app is open.'}`,
       ' ', el('button', { type: 'button', class: 'link-btn inline', onclick: () => openModal({ title: 'Medication timer terms', content: el('ol', { class: 'terms-list' }, MED_TERMS.map((x) => el('li', {}, x))), actions: [{ label: 'Close', kind: 'primary' }] }) }, 'Terms'),
       el('details', {}, el('summary', {}, 'Safety tips before taking any medicine'),
         el('ul', { class: 'warn-list' },

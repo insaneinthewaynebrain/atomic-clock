@@ -1,13 +1,16 @@
 // Timers in the Alarm section: countdown, stopwatch with laps, egg timer and up to 20 medication
 // timers. Running timers store their end time, so they carry on through tab changes and reloads.
 import * as store from './store.js';
+import { normTone } from './music.js';
 import { el, pad, toast } from './ui.js';
 import { unlockAudio } from './countdown.js';
 import { ringAlert, toneField } from './ring.js';
 import { newMed, tidy, checkMeds, viewMeds } from './meds.js';
 import { primeSpeech } from './wakewords.js';
+import { native } from './native.js';
 
-const LATE_MS = 10 * 60 * 1000;     // timers that ended while the app was closed still ring for 10 min
+// Timers that ended while the app was closed still ring for 10 min — unless the iPhone has already rung them itself.
+const lateMs = () => (native?.alarmsOn ? 5000 : 10 * 60 * 1000);
 const $ = (id) => document.getElementById(id);
 let changed = () => {};
 
@@ -59,17 +62,27 @@ export function check() {
   if (c.endAt && t >= c.endAt) {
     const late = t - c.endAt;
     c.endAt = null; c.left = null; save(); changed();
-    if (late < LATE_MS) ringAlert({ icon: '⏳', title: 'Time’s up', label: `${c.dur < 60000 ? `${Math.round(c.dur / 1000)} sec` : words(c.dur)} timer`, sound: c.sound,
+    if (late < lateMs()) ringAlert({ icon: '⏳', title: 'Time’s up', label: `${c.dur < 60000 ? `${Math.round(c.dur / 1000)} sec` : words(c.dur)} timer`, sound: c.sound,
       buttons: [{ label: 'Restart', fn: () => startCountdown(c.dur) }, { label: 'Stop', kind: 'primary' }] });
   }
   const e = all.egg;
   if (e.endAt && t >= e.endAt) {
     const late = t - e.endAt, egg = eggOf(e);
     e.endAt = null; save(); keepAwake(false); changed();
-    if (late < LATE_MS) ringAlert({ icon: '🥚', title: egg.ready, label: egg.after, sound: 'chime', say: `${egg.ready}.`,
+    if (late < lateMs()) ringAlert({ icon: '🥚', title: egg.ready, label: egg.after, sound: 'chime', say: `${egg.ready}.`,
       buttons: [{ label: 'Stop', kind: 'primary' }] });
   }
   checkMeds(all.meds, changed);
+}
+
+/** Running timers, for the iPhone's own alarm system. */
+export function nativeTimers() {
+  const all = T(), t = Date.now(), out = [];
+  const add = (key, at, title, tone) => { if (at > t) out.push({ key, at: Math.round(at), title, tone, snooze: false }); };
+  add('countdown', all.countdown.endAt, 'Time’s up', normTone(all.countdown.sound));
+  if (all.egg.endAt) add('egg', all.egg.endAt, eggOf(all.egg).ready, 'chime');
+  for (const m of all.meds) if (!m.rang) add('med:' + m.id, m.endAt, `Your ${m.name || 'medication'} timer has ended`, 'chime');
+  return out;
 }
 
 /* ---------- Countdown timer ---------- */

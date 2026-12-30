@@ -1,20 +1,18 @@
 # iPhone app
 
-`WatchCore` is the part of the iPhone app that isn't a screen: the watch records, accuracy and wear sums, power reserve,
-service dates, timegrapher analysis, and the importer for the web app's "Export everything" file.
+`WatchBox` runs the original app (`../js`, `../index.html`, `../styles.css`: the same files, not a copy) inside an iPhone
+app, and joins it to the parts of the iPhone a web page can't reach. Open `ios/WatchBox.xcodeproj` in Xcode and press Run.
+Needs iOS 26.1 or later, for Apple's alarm system. "Watch Box" is a working name, and the bundle identifier
+`app.watchbox.working` must be changed before anything goes to the App Store.
 
-`WatchBox` is the app: open `ios/WatchBox.xcodeproj` in Xcode and press Run. "Watch Box" is a working name, and the bundle
-identifier `app.watchbox.working` must be changed before anything goes to the App Store.
+- `bridge.js` is the page's half and `Bridge.swift` the iPhone's: Face ID, sharing, printing, location, keeping the screen
+  on, time from Apple's servers, and a spare copy of the collection's data (not yet its photos).
+- `PhoneAlarms.swift` hands every alarm and timer to AlarmKit, so they ring with the phone locked, on silent or the app closed.
+  Sunrise alarms are handed over 15 days at a time and topped up whenever the app is opened.
+- `Sounds` are the app's own tones, saved from `js/music.js` at 28 seconds. Make them again if the music changes.
+- In the web files, anything only for the iPhone is behind `native` (`js/native.js`), which is null in a browser.
+- Debug builds take `TEST_DATA` (the saved data as JSON; nothing is kept), `TEST_SCREEN` (such as `tools/alarm`) and
+  `TEST_PROBE` (JavaScript whose answer is printed).
 
-- Colours and finishes live in `Look.swift`. Screens ask the current look and never name a colour themselves, so a new look
-  is one more `Look` value.
-- `-testData sample` or `-testData empty` starts a debug build with throwaway data, and `-startTab time` picks the screen.
-
-- Test it: `cd ios/WatchCore && swift test` (Mac or Linux).
-- `Tests/make-fixtures.js` runs the web app's own code and saves its answers; the Swift tests must match them.
-  Run it again if the sums in `js/accuracy.js`, `js/timegrapher.js` or `js/model.js` change.
-
-Where it differs from the web app on purpose: calendar dates don't shift with the time zone, quartz watches are judged by
-quartz limits, a wear left running for 36 hours is flagged, and the timegrapher can correct for the phone's audio clock.
-
-Not imported yet: alarms, timers, medication, sleep, world clock places, visiting watches and settings.
+`WatchCore` isn't used by the app at the moment. It holds tested Swift versions of the watch records, accuracy and wear sums,
+timegrapher analysis and backup importer, for when screens are rebuilt natively. `cd ios/WatchCore && swift test`.

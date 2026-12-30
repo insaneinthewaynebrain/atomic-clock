@@ -8,6 +8,7 @@
 //   voice    – a loud mid-pitched sound (talking, crying out, shouting) lasting over 0.6 s —
 //              can mean sleep talking, a bad dream or a night terror
 //   movement – rustling and bumps (mostly high-pitched or broadband)
+import { settingsPath } from './native.js';
 import * as store from './store.js';
 import { el, openModal, pad } from './ui.js';
 
@@ -39,7 +40,7 @@ function bucket(t) {
 
 /* ---------- Microphone ---------- */
 const MIC_ERRORS = {
-  NotAllowedError: 'Microphone permission was declined, so only the sleep timer is running. On iPhone: Settings → Apps → Safari → Microphone → Allow.',
+  NotAllowedError: `Microphone permission was declined, so only the sleep timer is running. On iPhone: ${settingsPath('Microphone')} → Allow.`,
   SecurityError: 'Microphone permission was declined, so only the sleep timer is running.',
   NotFoundError: 'No microphone was found, so only the sleep timer is running.',
   NotReadableError: 'The microphone is busy (a call or another app?), so only the sleep timer is running.',

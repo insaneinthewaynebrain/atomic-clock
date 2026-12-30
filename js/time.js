@@ -2,6 +2,8 @@
 // Takes several HTTPS samples, measures each round trip with performance.now(),
 // keeps the lowest-delay sample and runs the clock from performance.now() + offset.
 
+import { native } from './native.js';
+
 const SOURCES = [
   {
     name: 'time.now',
@@ -72,6 +74,16 @@ async function doSync() {
   clock.syncing = true;
   emit();
   let lastErr = null;
+  if (native) {     // the iPhone app can ask Apple's time servers directly, which is closer than a web page can get
+    try {
+      const { ahead, within } = await native.call('time');
+      clock.base = Date.now() + ahead - performance.now();
+      Object.assign(clock, { phoneOffset: ahead, accuracy: Math.max(1, Math.ceil(within + 1)), source: 'Apple time servers',
+        lastSync: Date.now(), synced: true, error: null, syncing: false });
+      emit();
+      return true;
+    } catch (e) { lastErr = e; }
+  }
   for (const src of SOURCES) {
     const samples = [];
     let fails = 0;

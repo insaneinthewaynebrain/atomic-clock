@@ -4,6 +4,7 @@
 // (encrypting it would mean every screen, the backups and the clock's watch list all waiting for an unlock).
 import * as store from './store.js';
 import { el, openModal, toast } from './ui.js';
+import { native } from './native.js';
 
 const d = () => store.get();
 const cfg = () => (d().boxLock ||= { enabled: false });
@@ -26,11 +27,13 @@ async function hashPin(pin, salt) {
 }
 
 export async function biometricsAvailable() {
+  if (native) return native.call('faceid.available');
   try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); }
   catch (e) { return false; }
 }
 
 async function registerBiometric() {
+  if (native) { if (await native.call('faceid.check')) return 'iphone'; throw new Error('Not confirmed'); }
   const cred = await navigator.credentials.create({ publicKey: {
     challenge: rand(32), rp: { name: 'Atomic Clock' },
     user: { id: rand(16), name: 'watch-box', displayName: 'Watch Box' },
@@ -44,6 +47,7 @@ async function registerBiometric() {
 async function checkBiometric() {
   const c = cfg();
   if (!c.credId) return false;
+  if (native) return native.call('faceid.check').catch(() => false);
   try {
     const res = await navigator.credentials.get({ publicKey: {
       challenge: rand(32), allowCredentials: [{ type: 'public-key', id: unb64(c.credId) }], userVerification: 'required', timeout: 60000,

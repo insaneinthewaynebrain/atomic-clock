@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>So your alarms and timers ring even when your iPhone is locked or on silent.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>So you can photograph your watches.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>So only you can open your Watch Box.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>For your local weather and sunrise, and to note where a watch photo was taken.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>So the timegrapher can hear your watch tick, and to listen for snoring if you ask it to. Nothing is recorded.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>So you can save pictures from the app to your photos.</string>
+	<key>UILaunchScreen</key>
+	<dict><key>UIColorName</key><string>LaunchBackground</string></dict>
+</dict>
+</plist>

@@ -2,7 +2,8 @@
 // time or the real local sunrise), Bedside mode, and the timers (countdown, stopwatch with laps, eggs,
 // medication) from timers.js.
 // A web app can only ring while it's open on screen (the iPhone pauses it when locked), so
-// Bedside mode keeps a dim clock showing all night.
+// Bedside mode keeps a dim clock showing all night. The iPhone app also hands every alarm and timer to the
+// iPhone's own alarm system, which rings when the phone is locked or on silent ("iPhone alarms" below).
 import * as store from './store.js';
 import { now } from './time.js';
 import { el, openModal, confirmModal, toast, pad, placeSearchModal, placeLabel } from './ui.js';
@@ -16,11 +17,13 @@ import * as sleep from './sleep.js';
 import { keepAwake, allowSleep, setEdge } from './keepawake.js';
 import { showMorning } from './morning.js';
 import { refreshQuotes } from './wakewords.js';
+import { native } from './native.js';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];   // index 0 = Monday
 const BANKS = 5;
 const SNOOZE_MIN = 9;
-const CATCH_UP_MS = 2 * 60 * 1000;        // ring if the app was reopened within 2 min of the time
+// Ring if the app was reopened within 2 min of the time — unless the iPhone will already have rung it itself.
+const catchUp = () => (native?.alarmsOn ? 5000 : 2 * 60 * 1000);
 const LIGHT_MINS = [10, 15, 20, 30, 45, 60];
 const OFFSETS = [-60, -45, -30, -20, -15, -10, -5, 0, 5, 10, 15, 20, 30, 45, 60];
 const VIEWS = [['alarms', '⏰', 'Alarms'], ['timer', '⏳', 'Timer'], ['stopwatch', '⏱️', 'Stopwatch'],
@@ -76,11 +79,11 @@ function ringOnDay(a, base) {
 /** Next time this alarm will ring (ms), or null. */
 export function nextRing(a, t = now()) {
   if (!a.enabled) return null;
-  if (a.snoozeAt && a.snoozeAt > t - CATCH_UP_MS) return a.snoozeAt;
+  if (a.snoozeAt && a.snoozeAt > t - catchUp()) return a.snoozeAt;
   for (let i = 0; i < 8; i++) {
     const base = new Date(t); base.setDate(base.getDate() + i);
     const at = ringOnDay(a, base);
-    if (at == null || at < t - CATCH_UP_MS) continue;
+    if (at == null || at < t - catchUp()) continue;
     if (a.days?.length && !a.days.includes(dow(new Date(at)))) continue;
     if (a.lastFired === at) continue;
     return at;
@@ -99,10 +102,10 @@ function check() {
   timers.check(t);
   for (const a of alarms()) {
     const at = nextRing(a, t);
-    if (at && t >= at && t - at < CATCH_UP_MS) { ring(a, at); break; }
+    if (at && t >= at && t - at < catchUp()) { ring(a, at); break; }
   }
   checkSunrise(t);
-  if (alarms().some((a) => a.enabled && a.snoozeAt && a.snoozeAt > t - CATCH_UP_MS)) keepAwake('snooze'); else allowSleep('snooze');
+  if (alarms().some((a) => a.enabled && a.snoozeAt && a.snoozeAt > t - catchUp())) keepAwake('snooze'); else allowSleep('snooze');
   updateClockLine();
 }
 
@@ -287,7 +290,7 @@ function updateClockLine() {
   if (!line) return;
   const n = nextAlarm();
   line.hidden = !n;
-  if (n) line.textContent = `${n.a.light ? '🌅' : '⏰'} ${n.a.snoozeAt ? 'Snoozed until' : 'Alarm'} ${hhmm(n.at)} (in ${inText(n.at - now())}) · keep the app open`;
+  if (n) line.textContent = `${n.a.light ? '🌅' : '⏰'} ${n.a.snoozeAt ? 'Snoozed until' : 'Alarm'} ${hhmm(n.at)} (in ${inText(n.at - now())})${native?.alarmsOn ? '' : ' · keep the app open'}`;
 }
 
 /* ---------- Sunrise location ----------
@@ -528,7 +531,7 @@ function renderAlarms(box) {
   const others = alarms().filter((a) => a.bank === -1);
   const p = sunPlace();
   box.append(
-    el('div', { class: 'notice warn' }, el('b', {}, 'Keep the app open for alarms. '),
+    native ? nativeNotice() : el('div', { class: 'notice warn' }, el('b', {}, 'Keep the app open for alarms. '),
       'iPhone pauses web apps when the screen locks, so alarms, the wake light and timers only work while this app is open on screen. At night, use ', el('b', {}, 'Bedside mode'), ' with the phone on charge.'),
     el('div', { class: 'card' },
       el('h2', { class: 'card-title' }, 'Alarm banks ', el('span', { class: 'muted small' }, 'your 5 saved alarms — switch on the ones you need')),
@@ -552,9 +555,21 @@ function renderAlarms(box) {
       el('button', { type: 'button', class: 'btn wide', onclick: previewSunrise }, 'Preview the sunrise (1 minute)')));
 }
 
-function testAlarm() {
+function nativeNotice() {
+  if (native.alarmsOn) return el('div', { class: 'notice' }, el('b', {}, 'Your alarms ring even if the phone is locked or on silent. '),
+    'For the sunrise light and sleep listening, use ', el('b', {}, 'Bedside mode'), ' with the phone on charge.');
+  if (native.alarmsDenied) return el('div', { class: 'notice warn' }, el('b', {}, 'Your iPhone is blocking these alarms. '), 'Until you allow them, they only ring while the app is open on screen.',
+    el('button', { type: 'button', class: 'btn sm', onclick: () => native.call('settings') }, 'Open Settings'));
+  return el('div', { class: 'notice' }, 'When you set your first alarm, your iPhone will ask if this app may use alarms. Tap ', el('b', {}, 'Allow'), ' so they ring when the phone is locked.');
+}
+
+async function testAlarm() {
   unlockAudio();
   const a = alarms().find((x) => x.enabled) || alarms()[0];
+  if (native && await native.call('alarm.test', { tone: normTone(a?.sound || 'soft') })) {
+    toast('Rings in 10 seconds — lock your phone now to try it', 5000);
+    return;
+  }
   toast('Test alarm in 10 seconds — leave the app open', 4000);
   setTimeout(() => ringAlert({
     icon: '🔔', title: 'Test alarm', sound: a?.sound || 'soft',
@@ -625,6 +640,76 @@ function show() {
 }
 function hide() { timers.leave(); panelOpen = false; clearInterval(liveTimer); liveTimer = null; liveUpdate = null; stopPreview(); }
 
+/* ---------- iPhone alarms ----------
+ Only used inside the iPhone app. The full list is handed over after every change; the app side works out what to
+ add and remove. Anything pressed on the lock screen comes back as events, which are applied before the next hand-over. */
+function nativeList() {
+  const t = now(), out = [];
+  for (const a of alarms()) {
+    if (!a.enabled) continue;
+    const base = { key: a.id, title: a.label || `Alarm ${a.bank >= 0 ? a.bank + 1 : ''}`.trim(), tone: normTone(a.sound), snooze: true };
+    const at = (ms) => out.push({ ...base, at: Math.round(ms) });
+    if (a.snoozeAt > t) at(a.snoozeAt);
+    if (!a.days?.length) {
+      if (a.snoozed) continue;
+      const next = nextRing({ ...a, snoozeAt: null }, t);
+      if (next > t) { at(next); if (a.nativeAt !== next) { a.nativeAt = next; store.save(); } }
+    } else if (a.mode === 'sunrise') {
+      for (let i = 0; i < 15; i++) {      // sunrise moves every day, so the next two weeks go across one by one
+        const day = new Date(t); day.setDate(day.getDate() + i);
+        const ms = ringOnDay(a, day);
+        if (ms > t && ms !== a.lastFired && a.days.includes(dow(new Date(ms)))) at(ms);
+      }
+    } else {
+      const skipped = a.lastFired > t ? new Date(a.lastFired) : null;     // "I'm up — cancel this alarm"
+      const days = a.days.filter((x) => !skipped || x !== dow(skipped)).sort();
+      if (days.length) out.push({ ...base, days, time: a.time });
+      for (let w = 1; skipped && w <= 4; w++) { const day = new Date(skipped); day.setDate(day.getDate() + 7 * w); at(todayAt(a.time, day)); }
+    }
+  }
+  return [...out, ...timers.nativeTimers()];
+}
+
+function applyNativeEvents(events) {
+  let stopped = null;
+  for (const e of events) {
+    const a = alarms().find((x) => x.id === e.key);
+    if (!a) continue;                                    // timers tidy themselves up in timers.check
+    if (e.did === 'snooze') { a.snoozeAt = e.at; a.enabled = true; a.snoozed = true; stopped = null; }
+    else { a.snoozeAt = null; a.snoozed = false; if (!a.days?.length) a.enabled = false; stopped = { a, at: e.at }; }
+  }
+  store.save();
+  if (!stopped) return;
+  let night = null;
+  if (sleep.sleeping()) { stopBedside(true); night = sleep.endSleep({ show: false }); }
+  hideSun();
+  if (night || Date.now() - stopped.at < 10 * 60000) showMorning({ night, tone: stopped.a.sound });
+}
+
+let handing = null, handAgain = false;
+async function handOver() {
+  if (handing) { handAgain = true; return handing; }
+  handing = (async () => {
+    // A one-off alarm that rang with the app closed, and wasn't answered, is still finished with.
+    for (const a of alarms()) if (a.enabled && !a.days?.length && a.nativeAt < now() - 5000 && !(a.snoozeAt > now())) { a.enabled = false; a.snoozed = false; a.nativeAt = null; store.save(); }
+    const was = native.alarmsOn;
+    let r = await native.call('alarm.sync', { items: nativeList() });
+    if (r.events?.length) { applyNativeEvents(r.events); r = await native.call('alarm.sync', { items: nativeList() }); }
+    native.alarmsOn = r.on; native.alarmsDenied = r.denied;
+    if (r.failed) toast(`Your iPhone couldn’t take ${r.failed} of your alarms. Keep the app open for those.`, 8000);
+    if (panelOpen && view() === 'alarms' && was !== r.on) render();
+    updateClockLine();
+  })().catch((e) => console.error('alarms', e)).finally(() => { handing = null; if (handAgain) { handAgain = false; handOver(); } });
+  return handing;
+}
+
+function startNativeAlarms() {
+  let wait = null;
+  store.on('change', () => { clearTimeout(wait); wait = setTimeout(handOver, 150); });
+  document.addEventListener('visibilitychange', () => { clearTimeout(wait); handOver(); });
+  handOver();
+}
+
 export function register({ registerTool }) {
   registerTool({ id: 'alarm', title: 'Alarm & timers', icon: '⏰', desc: 'Sunrise alarms, timers, stopwatch, eggs, meds', panel: 'alarm', show, hide, order: 5 });
   const slot = $('zone-slot');
@@ -633,6 +718,7 @@ export function register({ registerTool }) {
   refreshQuotes();
   refreshPhoneLocation();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshPhoneLocation(); });
+  if (native) startNativeAlarms();
   setInterval(check, 500);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
   updateClockLine();

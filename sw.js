@@ -5,7 +5,7 @@ const VERSION = 'v74';
 const CACHE = 'atomic-clock-' + VERSION;
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/app.js', './js/store.js', './js/ui.js', './js/time.js', './js/clock.js',
+  './js/app.js', './js/native.js', './js/store.js', './js/ui.js', './js/time.js', './js/clock.js',
   './js/tracker.js', './js/world.js', './js/weather.js', './js/currency.js',
   './js/config.js', './js/accuracy.js', './js/photos.js', './js/collection.js', './js/backup.js', './js/tools.js',
   './js/wrist.js', './js/sharecard.js', './js/setting.js', './js/insurance.js', './js/timegrapher.js', './js/tick-worklet.js', './js/countdown.js', './js/alarm.js', './js/ring.js', './js/music.js', './js/sun.js', './js/timers.js', './js/meds.js', './js/sleep.js', './js/wakewords.js', './js/alarmsound.js', './js/keepawake.js', './js/morning.js', './js/camera.js', './js/watchdb.js', './js/dialscan.js', './js/addwatch.js', './js/dialfind.js', './js/watchdocs.js', './js/galleries.js', './js/exif.js', './js/worldmap.js',
