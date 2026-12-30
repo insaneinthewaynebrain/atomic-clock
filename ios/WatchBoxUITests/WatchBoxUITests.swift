@@ -1,17 +1,17 @@
 import XCTest
 
 /// Runs the real app on a simulator with throwaway data.
-@MainActor final class WatchBoxUITests: XCTestCase {
-    private func open(_ data: String, tab: String = "today") -> XCUIApplication {
+nonisolated final class WatchBoxUITests: XCTestCase {
+    @MainActor private func open(_ data: String, tab: String = "today") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-testData", data, "-startTab", tab]
         app.launch()
         return app
     }
-    private func see(_ e: XCUIElement, file: StaticString = #filePath, line: UInt = #line) { XCTAssertTrue(e.waitForExistence(timeout: 8), "Missing \(e)", file: file, line: line) }
+    @MainActor private func see(_ e: XCUIElement, file: StaticString = #filePath, line: UInt = #line) { XCTAssertTrue(e.waitForExistence(timeout: 8), "Missing \(e)", file: file, line: line) }
 
-    func testAddingAFirstWatchAndWearingIt() {
+    @MainActor func testAddingAFirstWatchAndWearingIt() {
         let app = open("empty")
         app.buttons["Add your first watch"].tap()
         XCTAssertFalse(app.buttons["Save"].isEnabled)
@@ -25,7 +25,7 @@ import XCTest
         see(app.staticTexts["Nothing on your wrist"])
     }
 
-    func testSwitchingLook() {
+    @MainActor func testSwitchingLook() {
         let app = open("sample")
         app.buttons["Settings"].tap()
         for name in ["Black steel", "Ember"] {
@@ -36,7 +36,7 @@ import XCTest
         see(app.buttons["Add your first watch"])
     }
 
-    func testCheckingTheTimeAndDeletingAWatch() {
+    @MainActor func testCheckingTheTimeAndDeletingAWatch() {
         let app = open("sample", tab: "time")
         see(app.buttons["Tap when its second hand is at 12"])
         app.buttons["Tap when its second hand is at 12"].tap()
