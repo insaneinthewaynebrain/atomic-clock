@@ -84,7 +84,7 @@ struct GaugeTile: View {
 }
 
 /// The panel with the dip and grab-bar in its top edge.
-struct NotchedPanel: Shape {
+nonisolated struct NotchedPanel: Shape {
     func path(in r: CGRect) -> Path {
         Path { p in
             let c: CGFloat = 40, m = r.midX, dip: CGFloat = 22

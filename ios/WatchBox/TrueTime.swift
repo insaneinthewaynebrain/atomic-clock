@@ -29,11 +29,11 @@ import Network
     }
 }
 
-enum SNTP {
+nonisolated enum SNTP {
     /// `date` was the true time at the moment `at`, give or take half of `delay`.
     struct Answer: Sendable { var date: Date; var at: ContinuousClock.Instant; var delay: Double }
 
-    nonisolated static func ask(_ host: String) async -> Answer? {
+    static func ask(_ host: String) async -> Answer? {
         let link = NWConnection(host: .init(host), port: 123, using: .udp)
         defer { link.cancel() }
         return await withTaskGroup(of: Answer?.self) { group in
@@ -45,7 +45,7 @@ enum SNTP {
         }
     }
 
-    private nonisolated static func exchange(_ link: NWConnection) async -> Answer? {
+    private static func exchange(_ link: NWConnection) async -> Answer? {
         link.start(queue: .global(qos: .userInitiated))
         var packet = Data(count: 48)
         packet[0] = 0x23 // version 4, asking as a client
@@ -62,7 +62,7 @@ enum SNTP {
         return Answer(date: t.sent.addingTimeInterval(delay / 2), at: received, delay: delay)
     }
 
-    nonisolated static func read(_ b: [UInt8]) -> (received: Date, sent: Date)? {
+    static func read(_ b: [UInt8]) -> (received: Date, sent: Date)? {
         guard b.count >= 48, b[0] & 7 == 4, b[0] >> 6 != 3, (1...15).contains(b[1]) else { return nil }
         func stamp(_ i: Int) -> Date {
             let n = b[i..<i + 8].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
