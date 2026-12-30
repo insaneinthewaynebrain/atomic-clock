@@ -20,10 +20,14 @@ final class PhoneAlarms {
     static let shared = PhoneAlarms()
     static let snoozeMinutes = 9
     private struct Record: Codable { var id: UUID, item: AlarmItem }
-    private struct Event: Codable { var key: String, did: String, at: Double }
+    nonisolated struct Event: Codable, Sendable { var key: String, did: String, at: Double }
+    nonisolated struct Outcome: Sendable {
+        var on: Bool, denied: Bool, failed = 0, events: [Event] = []
+        var forPage: [String: Any] { ["on": on, "denied": denied, "failed": failed, "events": events.map { ["key": $0.key, "did": $0.did, "at": $0.at] }] }
+    }
 
     private let manager = AlarmManager.shared
-    private var last: Task<[String: Any], Never>?
+    private var last: Task<Outcome, Never>?
     private var quietUntil = Date.distantPast
 
     var isOn: Bool { manager.authorizationState == .authorized }
@@ -46,21 +50,21 @@ final class PhoneAlarms {
 
     /// Makes the iPhone's list match `items`. If something was pressed on the lock screen since last time, changes
     /// nothing and returns that instead: the page's list doesn't know about it yet.
-    func sync(_ items: [AlarmItem]) async -> [String: Any] {
+    func sync(_ items: [AlarmItem]) async -> Outcome {
         let before = last
         let task = Task { _ = await before?.value; return await match(items) }
         last = task
         return await task.value
     }
 
-    private func match(_ items: [AlarmItem]) async -> [String: Any] {
+    private func match(_ items: [AlarmItem]) async -> Outcome {
         let waiting = events
         if !waiting.isEmpty {
             events = []
-            return ["on": isOn, "denied": isDenied, "events": waiting.map { ["key": $0.key, "did": $0.did, "at": $0.at] }]
+            return Outcome(on: isOn, denied: isDenied, events: waiting)
         }
         if manager.authorizationState == .notDetermined, !items.isEmpty { _ = try? await manager.requestAuthorization() }
-        guard isOn, let live = try? manager.alarms else { return ["on": false, "denied": isDenied] }
+        guard isOn, let live = try? manager.alarms else { return Outcome(on: false, denied: isDenied) }
         let states = Dictionary(live.map { ($0.id, $0.state) }, uniquingKeysWith: { a, _ in a })
         let wanted = Set(items)
         var kept: [Record] = []
@@ -76,7 +80,7 @@ final class PhoneAlarms {
             if let at = item.at, at <= Date.now.timeIntervalSince1970 * 1000 { continue }
             do { try await add(item) } catch { failed.insert(item.key) }
         }
-        return ["on": true, "denied": false, "failed": failed.count]
+        return Outcome(on: true, denied: false, failed: failed.count)
     }
 
     private static let weekdays: [Locale.Weekday] = [.monday, .tuesday, .wednesday, .thursday, .friday, .saturday, .sunday]
@@ -142,7 +146,7 @@ final class PhoneAlarms {
     }
 }
 
-nonisolated struct StopAlarm: LiveActivityIntent {
+struct StopAlarm: LiveActivityIntent {
     static let title: LocalizedStringResource = "Stop the alarm"
     static let isDiscoverable = false
     @Parameter(title: "Alarm") var alarm: String
@@ -154,7 +158,7 @@ nonisolated struct StopAlarm: LiveActivityIntent {
     }
 }
 
-nonisolated struct SnoozeAlarm: LiveActivityIntent {
+struct SnoozeAlarm: LiveActivityIntent {
     static let title: LocalizedStringResource = "Snooze the alarm"
     static let isDiscoverable = false
     @Parameter(title: "Alarm") var alarm: String

@@ -70,7 +70,7 @@ final class Bridge: NSObject {
             // Locking the phone straight after setting an alarm mustn't cut this short.
             let task = UIApplication.shared.beginBackgroundTask()
             defer { UIApplication.shared.endBackgroundTask(task) }
-            return await PhoneAlarms.shared.sync(items)
+            return await PhoneAlarms.shared.sync(items).forPage
         case "alarm.quiet": PhoneAlarms.shared.quiet()
         case "alarm.test": return await PhoneAlarms.shared.test(tone: try text("tone"))
         case "share.start":
