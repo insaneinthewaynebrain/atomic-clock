@@ -29,6 +29,9 @@ public struct Reading: Codable, Sendable, Equatable, Identifiable {
     public var position: String?
     /// False when the phone had no network time to compare against.
     public var synced: Bool?
+    public init(id: String, at: Date, source: Source, position: String? = nil, synced: Bool? = nil) {
+        (self.id, self.at, self.source, self.position, self.synced) = (id, at, source, position, synced)
+    }
 }
 
 public struct ValueEntry: Codable, Sendable, Equatable, Identifiable {
