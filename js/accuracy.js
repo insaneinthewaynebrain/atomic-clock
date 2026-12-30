@@ -98,7 +98,7 @@ const QUARTZ = { name: 'Typical quartz (±15 s/month)', min: -0.5, max: 0.5, src
 const SPRING_DRIVE = { name: 'Spring Drive (±15 s/month)', min: -0.5, max: 0.5, src: 'Grand Seiko Spring Drive spec ±1 s/day (±15 s/month)' };
 
 export function movementSpec(w) {
-  if (w.movement === 'quartz' || w.movement === 'solar') return QUARTZ;
+  if (['quartz', 'solar', 'kinetic'].includes(w.movement)) return QUARTZ;
   if (w.movement === 'springdrive') return SPRING_DRIVE;
   const cal = String(w.calibre || '');
   if (!cal) return null;
@@ -109,6 +109,9 @@ export function movementSpec(w) {
   return null;
 }
 
+/** Kept in time by a quartz crystal, so judged far more strictly than a mechanical watch. */
+export const isQuartz = (w) => ['quartz', 'solar', 'kinetic', 'springdrive'].includes(w?.movement);
+
 const MIN_DAYS = 1;   // need at least a day of tracking before grading
 
 /** Grade a watch's average rate. */
@@ -116,7 +119,7 @@ export function grade(w, st = watchStats(w)) {
   const r = st.overall;
   if (r == null || st.overallDays < MIN_DAYS) return { ready: false, rate: r };
   const pass = (s) => r >= s.min - 0.05 && r <= s.max + 0.05;
-  const mech = !['quartz', 'solar', 'springdrive'].includes(w.movement);
+  const mech = !isQuartz(w);
   const stds = mech ? STANDARDS.map((s) => ({ ...s, pass: pass(s) })) : [];
   const spec = movementSpec(w);
   const specRes = spec ? { ...spec, pass: pass(spec) } : null;

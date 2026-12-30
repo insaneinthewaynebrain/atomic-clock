@@ -8,18 +8,10 @@ import { watchStats, fmtOffset, fmtRate, grade, fmtRange, POSITIONS, posLabel, p
 import { setToZero, logReading, sourceBadge, accuracyData, trendGraph, graphLegend, serviceHint, rateClass as rc, fmtSecs } from './accuracyui.js';
 import { openShareCard } from './sharecard.js';
 import { openWatchEditor, ownedWatches, addWatch as addWatchFlow } from './collection.js';
+import { isLocked, padlockTapped, onLockChange } from './lock.js';
 
 const DAY = 86400000;
 const root = () => document.getElementById('tracker');
-
-function rateClass(r) {
-  if (r == null) return '';
-  const { green, amber } = store.get().thresholds;
-  const a = Math.abs(r);
-  if (a <= green) return 'good';
-  if (a <= amber) return 'mid';
-  return 'badr';
-}
 
 /* ---------- State helpers ---------- */
 
@@ -103,7 +95,7 @@ function renderSetTime() {
   if (!slot) return;
   const owned = ownedWatches();
   slot.innerHTML = '';
-  if (!owned.length) return;
+  if (!owned.length || isLocked()) return;      // the lock hides which watches you own
   const d = data();
   const w = selected();
   const last = (w.readings || []).filter((r) => r.setToZero).sort((a, b) => b.timestamp - a.timestamp)[0];
@@ -127,6 +119,11 @@ export function render() {
   box.append(el('h2', { class: 'card-title' }, 'Accuracy Check'));
 
   const owned = ownedWatches();
+  if (isLocked()) {
+    box.append(el('p', { class: 'muted' }, 'Your Watch Box is locked. Unlock it to set a watch or check its accuracy.'),
+      el('button', { type: 'button', class: 'btn primary wide', onclick: padlockTapped }, 'Unlock'));
+    return;
+  }
   if (!owned.length) {
     box.append(
       el('p', { class: 'muted' }, 'Add a watch to track how many seconds a day it gains or loses.'),
@@ -168,16 +165,16 @@ export function render() {
   const first = st.cur ? st.cur.readings[0] : null;
   const sinceZero = st.cur && st.cur.readings.length > 1 ? latest.offset - first.offset : null;
   box.append(el('div', { class: 'stats' },
-    stat('Drift per day', a.drift != null ? fmtRate(a.drift) : '—', a.drift == null ? 'needs 2 readings' : a.driftFrom === 'timegrapher' ? 'latest timegrapher' : 'since set to zero', rc(a.drift)),
+    stat('Drift per day', a.drift != null ? fmtRate(a.drift) : '—', a.drift == null ? 'needs 2 readings' : a.driftFrom === 'timegrapher' ? 'latest timegrapher' : 'since set to zero', rc(a.drift, w)),
     stat('Out now', latest ? fmtSecs(latest.offset) : '—', latest ? fmtOffset(latest.offset) : 'no readings yet'),
     stat('Since set to zero', sinceZero != null ? fmtSecs(sinceZero) : '—', sinceZero != null ? `over ${fmtDuration(st.cur.spanDays * DAY)}` : 'needs 2 readings'),
-    stat('All-time average', fmtRate(st.overall), st.overallDays > 0 ? `${st.runs.length} run${st.runs.length === 1 ? '' : 's'} · ${fmtDuration(st.overallDays * DAY)}` : 'needs 2 readings', rc(st.overall))));
+    stat('All-time average', fmtRate(st.overall), st.overallDays > 0 ? `${st.runs.length} run${st.runs.length === 1 ? '' : 's'} · ${fmtDuration(st.overallDays * DAY)}` : 'needs 2 readings', rc(st.overall, w))));
 
   // Trend graph with filters
   const seg = el('div', { class: 'seg seg3 acc-filter', role: 'group', 'aria-label': 'Show readings' },
     [['all', 'All'], ['manual', 'Manual'], ['timegrapher', 'Timegrapher']].map(([v, l]) =>
       el('button', { type: 'button', class: 'seg-btn' + (filter === v ? ' active' : ''), onclick: () => { filter = v; render(); } }, l)));
-  box.append(el('h3', { class: 'sub-title' }, 'Trend · seconds per day'), seg, trendGraph(w, filter), graphLegend());
+  box.append(el('h3', { class: 'sub-title' }, 'Trend · seconds per day'), seg, trendGraph(w, filter), graphLegend(w));
   const hint = serviceHint(w, a);
   if (hint) box.append(hint);
 
@@ -187,7 +184,7 @@ export function render() {
     const adv = restingAdvice(pr);
     box.append(el('h3', { class: 'sub-title' }, 'Rate by position'),
       el('div', { class: 'pos-table' }, pr.map((r) => el('div', { class: 'pos-row' },
-        el('span', {}, r.label), el('span', { class: 'pos-rate ' + rateClass(r.rate) }, fmtRate(r.rate)), el('span', { class: 'muted small' }, `${r.n}× · ${fmtDuration(r.days * DAY)}`)))),
+        el('span', {}, r.label), el('span', { class: 'pos-rate ' + rc(r.rate, w) }, fmtRate(r.rate)), el('span', { class: 'muted small' }, `${r.n}× · ${fmtDuration(r.days * DAY)}`)))),
       adv ? el('p', { class: 'advice' }, '💡 ', adv) : '');
   }
 
@@ -223,4 +220,5 @@ export function render() {
 export function initTracker() {
   render();
   store.on('watches', render);
+  onLockChange(render);
 }

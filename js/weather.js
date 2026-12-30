@@ -45,7 +45,7 @@ let message = '';
 
 function buildUrl(lat, lon, models) {
   const q = new URLSearchParams({
-    latitude: lat.toFixed(4), longitude: lon.toFixed(4),
+    latitude: lat.toFixed(2), longitude: lon.toFixed(2),
     current: CURRENT.join(','), hourly: [...HOURLY, ...CURRENT].join(','), daily: DAILY.join(','),
     wind_speed_unit: 'mph', temperature_unit: 'celsius', timezone: 'auto', forecast_days: '4',
   });
@@ -174,6 +174,8 @@ export async function nearestTown(lat, lon, previous) {
   if (previous && previous.gps && previous.town && kmBetween(previous, { lat, lon }) < 1) {
     return { town: previous.town, region: previous.region };
   }
+  // Rounded to about 1 km: enough to name the town, not the house.
+  lat = Number(lat).toFixed(2); lon = Number(lon).toFixed(2);
   try {
     const j = await fetchJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`, 8000);
     const town = j.city || j.locality;

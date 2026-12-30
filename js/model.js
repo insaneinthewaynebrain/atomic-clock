@@ -1,6 +1,8 @@
 // Watch data model: reference lists, safe migration of older saved data, and derived values.
 // Pure functions only (no DOM, no store import) so store.js can run the migration while loading.
 
+import { toDate, isoDay } from './dates.js';
+
 const DAY = 86400000;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -95,9 +97,9 @@ export function migrateWatch(w) {
   // Value history: the purchase price and any estimate become dated entries.
   if (!Array.isArray(w.valueHistory)) {
     const vh = [];
-    const pd = w.purchaseDate || (w.added ? new Date(w.added).toISOString().slice(0, 10) : null);
+    const pd = w.purchaseDate || (w.added ? isoDay(w.added) : null);
     if (w.purchasePrice != null && pd) vh.push({ id: uid(), date: pd, value: Number(w.purchasePrice), note: 'Purchase price' });
-    if (w.value != null) vh.push({ id: uid(), date: w.valueDate || new Date().toISOString().slice(0, 10), value: Number(w.value), note: 'Estimate' });
+    if (w.value != null) vh.push({ id: uid(), date: w.valueDate || isoDay(), value: Number(w.value), note: 'Estimate' });
     w.valueHistory = vh;
   }
 
@@ -107,7 +109,7 @@ export function migrateWatch(w) {
   // Locations: places added by hand.
   if (!Array.isArray(w.locations)) {
     w.locations = (Array.isArray(w.places) ? w.places : []).map((p) => ({
-      id: p.id || uid(), lat: p.lat, lng: p.lon, date: p.when ? new Date(p.when).toISOString().slice(0, 10) : null,
+      id: p.id || uid(), lat: p.lat, lng: p.lon, date: p.when ? isoDay(p.when) : null,
       placeName: [p.name, p.sub].filter(Boolean).join(', '), photoIds: [],
     }));
   }
@@ -186,7 +188,7 @@ export function valueInfo(w) {
 
 /** Service: last date, interval, next due (calculated) and how soon. */
 export function serviceInfo(w, now = Date.now()) {
-  const last = w.lastService ? Date.parse(w.lastService) : null;
+  const last = w.lastService ? toDate(w.lastService).getTime() : null;
   const years = Number(w.serviceInterval) || null;
   let next = null;
   if (last && years) { const x = new Date(last); x.setMonth(x.getMonth() + Math.round(years * 12)); next = x.getTime(); }
@@ -220,7 +222,7 @@ export function km(a, b) {
  */
 export function placesOf(w) {
   const pts = [];
-  for (const loc of w.locations || []) if (loc.lat != null) pts.push({ ...loc, photoIds: [...(loc.photoIds || [])], manual: true, t: loc.date ? Date.parse(loc.date) : 0 });
+  for (const loc of w.locations || []) if (loc.lat != null) pts.push({ ...loc, photoIds: [...(loc.photoIds || [])], manual: true, t: loc.date ? toDate(loc.date).getTime() : 0 });
   const meta = w.photoMeta || {};
   for (const g of w.galleryList || []) for (const id of g.photoIds) {
     const m = meta[id];

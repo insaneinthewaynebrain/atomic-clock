@@ -2,6 +2,7 @@
 // Wear tracking (on the wrist, power reserve, wear calendar) is added by wrist.js through the hooks below.
 import * as store from './store.js';
 import { el, openModal, confirmModal, toast } from './ui.js';
+import { isoDay } from './dates.js';
 import { addPhoto, deletePhoto, fillImg, photoUrl } from './photos.js';
 import { watchStats, fmtRate, grade } from './accuracy.js';
 import { captureFace } from './camera.js';
@@ -257,7 +258,7 @@ export function openWatchEditor(watch, opts = {}) {
   const isNew = !watch;
   const w = isNew ? { ...(opts.prefill || {}), status: opts.status || 'owned', photos: [], runs: [] }
     : { ...watch, status: opts.status || watch.status || 'owned', photos: [...(watch.photos || [])] };
-  if (w.status === 'sold' && !w.soldDate) w.soldDate = new Date().toISOString().slice(0, 10);
+  if (w.status === 'sold' && !w.soldDate) w.soldDate = isoDay();
   const added = [];        // photos added during this edit (deleted again on cancel)
   const removed = [];      // photos removed during this edit (deleted on save)
   let saved = false;
@@ -460,7 +461,7 @@ export function saleText(w, sale) {
     feats.length ? feats.join(', ') : null,
     `Box & papers: ${w.box && w.papers ? 'Full set' : w.box ? 'Box only' : w.papers ? 'Papers only' : 'Watch only'}`,
     w.condition ? `Condition: ${w.condition}` : null,
-    w.lastService ? `Last serviced: ${new Date(w.lastService).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}` : null,
+    w.lastService ? `Last serviced: ${toDate(w.lastService).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}` : null,
     sale.price != null ? `Price: ${money(sale.price)}` : null,
     sale.contact ? `Contact: ${sale.contact}` : null,
     sale.extra || null,
@@ -591,7 +592,7 @@ function summary(list) {
 }
 
 const SORTS = [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['name', 'Name A–Z'], ['mostWorn', 'Most worn']];
-const acquired = (w) => w.purchaseDate || (w.added ? new Date(w.added).toISOString().slice(0, 10) : '');
+const acquired = (w) => w.purchaseDate || (w.added ? isoDay(w.added) : '');
 function sortList(list, sort) {
   const by = {
     name: (a, b) => a.name.localeCompare(b.name),

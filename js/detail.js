@@ -3,6 +3,7 @@
 // insurance · the two PDF buttons. One scrolling column on every screen.
 import * as store from './store.js';
 import { el, openModal, confirmModal, toast } from './ui.js';
+import { toDate, isoDay } from './dates.js';
 import { fillImg, addFile, deletePhoto, photoUrl } from './photos.js';
 import { getWatch, faceEl, money, movementLabel, openWatchEditor, removeWatch, openPhotoViewer, cardLines, openSaleQr, SELLER_TYPES } from './collection.js';
 import { accuracyCard } from './accuracyui.js';
@@ -16,7 +17,7 @@ import { isLocked, padlockTapped } from './lock.js';
 const DAY = 86400000, HOUR = 3600000;
 const d = () => store.get();
 const $ = (id) => document.getElementById(id);
-const fmtD = (s) => (s ? new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+const fmtD = (s) => (s ? toDate(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 let currentId = null;
 let wornYear = new Date().getFullYear();
@@ -159,6 +160,11 @@ function service(w) {
   if (s.overdue) box.append(el('div', { class: 'svc-hint warn' }, `⚠️ Service overdue by ${Math.abs(s.daysLeft)} days.`));
   else if (s.soon) box.append(el('div', { class: 'svc-hint warn' }, `Due soon — in ${s.daysLeft} days.`));
   else if (!w.lastService) box.append(el('p', { class: 'muted small' }, 'Add when it was last serviced and how often, and the next date is worked out for you.'));
+  if (w.warrantyUntil || (w.movement === 'quartz' && w.batteryChanged)) {
+    box.append(el('div', { class: 'facts' },
+      kv(toDate(w.warrantyUntil).getTime() + DAY < Date.now() ? 'Warranty ended' : 'Under warranty until', w.warrantyUntil ? fmtD(w.warrantyUntil) : null),
+      kv('Battery changed', w.movement === 'quartz' && w.batteryChanged ? fmtD(w.batteryChanged) : null)));
+  }
   box.append(el('button', { type: 'button', class: 'btn sm', onclick: () => editService(w) }, w.lastService ? 'Update service' : '＋ Add service details'));
   return box;
 }
@@ -220,7 +226,7 @@ function value(w) {
 }
 function syncValue(w) { const l = valueInfo(w).latest; w.value = l ? l.value : null; }
 function addValue(w) {
-  const date = el('input', { type: 'date', class: 'input', value: new Date().toISOString().slice(0, 10) });
+  const date = el('input', { type: 'date', class: 'input', value: isoDay() });
   const val = el('input', { type: 'text', inputmode: 'decimal', class: 'input', placeholder: 'e.g. 12500' });
   const note = el('input', { type: 'text', class: 'input', placeholder: 'e.g. Dealer quote, insurance valuation' });
   openModal({ title: 'Add a value', content: [el('div', { class: 'row2' }, el('label', { class: 'field' }, el('span', {}, 'Date'), date), el('label', { class: 'field' }, el('span', {}, `Value (${d().money || 'GBP'})`), val)), el('label', { class: 'field' }, el('span', {}, 'Note'), note),
@@ -269,9 +275,10 @@ function details(w) {
 /* ---------- 10. Sentimental ---------- */
 function sentimental(w) {
   const lab = (list, v) => (list.find((x) => x[0] === v) || [])[1];
-  const has = w.howAcquired || w.whyBought || w.story || w.fromWho || w.occasion;
+  const leftTo = w.willStatus === 'no' ? null : w.willTo, leftNote = w.willStatus === 'no' ? null : w.willNote;
+  const has = w.howAcquired || w.whyBought || w.story || w.fromWho || w.occasion || leftTo || leftNote;
   return el('details', { class: 'pg-card pg-drop' }, el('summary', { class: 'pg-h' }, 'Sentimental'),
-    has ? el('div', { class: 'facts' }, kv('How I got it', lab(HOW_ACQUIRED, w.howAcquired)), kv('Why', lab(WHY_BOUGHT, w.whyBought)), kv('From', w.fromWho), kv('Occasion', w.occasion)) : el('p', { class: 'muted small' }, 'How it came to you, why, and its story.'),
+    has ? el('div', { class: 'facts' }, kv('How I got it', lab(HOW_ACQUIRED, w.howAcquired)), kv('Why', lab(WHY_BOUGHT, w.whyBought)), kv('From', w.fromWho), kv('Occasion', w.occasion), kv('To be left to', leftTo), kv('Note for them', leftNote)) : el('p', { class: 'muted small' }, 'How it came to you, why, and its story.'),
     w.story ? el('blockquote', { class: 'story' }, w.story) : null,
     el('button', { type: 'button', class: 'btn sm', onclick: () => openWatchEditor(w, { focusGroup: 'Sentimental' }) }, has ? '✎ Edit story' : '＋ Add its story'));
 }
@@ -356,7 +363,7 @@ function removeChoice(w) {
         if (await confirmModal(`Delete ${w.name} permanently?`, 'Its photos, readings and history are removed. This can’t be undone.', 'Delete', true)) { await removeWatch(w); closePage(); toast('Deleted'); }
       }, 0); } },
       { label: 'Mark as sold', kind: 'primary', onClick: () => {
-        w.status = 'sold'; if (!w.soldDate) w.soldDate = new Date().toISOString().slice(0, 10);
+        w.status = 'sold'; if (!w.soldDate) w.soldDate = isoDay();
         for (const e of d().wear || []) if (e.watchId === w.id && !e.off) e.off = Date.now();
         store.save(); store.emit('watches'); toast(`${w.name} moved to Past watches`);
       } },

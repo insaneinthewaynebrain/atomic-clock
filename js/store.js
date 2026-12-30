@@ -63,9 +63,20 @@ let data = load();
 export function get() { return data; }
 
 export function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(data)); }
-  catch (e) { console.warn('Could not save data', e); }
+  const write = () => localStorage.setItem(KEY, JSON.stringify(data));
+  let ok = true;
+  try { write(); }
+  catch (e) {
+    // Out of room: weather and exchange rates can be fetched again, so drop those before giving up on the person's own data.
+    try { if (data.weather) data.weather.cache = null; if (data.currency) data.currency.ratesCache = null; write(); }
+    catch (e2) { ok = false; console.warn('Could not save data', e2); }
+  }
+  if (ok !== saved) { saved = ok; emit('saved'); }
+  return ok;
 }
+let saved = true;
+/** False while the latest changes exist only on screen because the phone refused to store them. */
+export const isSaved = () => saved;
 
 /** Data for a backup file (caches left out). Photos are added by backup.js. */
 export function exportData() {
@@ -81,11 +92,17 @@ export function on(topic, fn) { (subs[topic] ||= []).push(fn); }
 export function emit(topic) { (subs[topic] || []).forEach((f) => { try { f(); } catch (e) { console.error(e); } }); }
 
 /** Replace everything with an imported backup. Throws if the file is not a backup. */
-export function importData(obj) {
+/** The data part of a backup file. Throws if it isn't one. */
+export function checkBackup(obj) {
   const d = obj && obj.app === 'atomic-clock' && isObj(obj.data) ? obj.data : obj;
   if (!isObj(d) || !(Array.isArray(d.watches) || Array.isArray(d.worldSlots))) {
     throw new Error('This file is not an Atomic Clock backup.');
   }
+  return d;
+}
+
+export function importData(obj) {
+  const d = checkBackup(obj);
   const keepCaches = { w: data.weather.cache, r: data.currency.ratesCache };
   const photos = obj && isObj(obj.photos) ? obj.photos : null;
   const runVersion = data.lastRunVersion;
@@ -96,8 +113,7 @@ export function importData(obj) {
   // A restored backup counts as backed up at the time it was made.
   const made = obj && Date.parse(obj.exportedAt);
   if (made && !(data.lastBackupAt > made)) data.lastBackupAt = made;
-  save();
-  return photos;
+  return { photos, ok: save() };
 }
 
 export function uid() {

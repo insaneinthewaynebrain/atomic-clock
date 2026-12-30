@@ -6,6 +6,7 @@ import * as store from './store.js';
 import { el, toast, signed } from './ui.js';
 import { ownedWatches, getWatch, detailExtras } from './collection.js';
 import { openModal, confirmModal } from './ui.js';
+import { isLocked, padlockTapped, onLockChange } from './lock.js';
 
 const STD_BPH = [18000, 19800, 21600, 25200, 28800, 36000];
 
@@ -990,6 +991,12 @@ function renderHistory() {
 function render() {
   const box = $('tool-timegrapher-body');
   box.innerHTML = '';
+  if (isLocked()) {
+    box.append(el('div', { class: 'card' }, el('h2', { class: 'card-title' }, '🔒 Your Watch Box is locked'),
+      el('p', { class: 'muted' }, 'Unlock it to choose a watch and see its results.'),
+      el('button', { type: 'button', class: 'btn primary wide', onclick: padlockTapped }, 'Unlock')));
+    return;
+  }
   const d = store.get();
   const chosen = d.tgWatchId && tgWatch(d.tgWatchId) ? d.tgWatchId : d.selectedWatchId;
   let prev = chosen;
@@ -1041,4 +1048,5 @@ function tgDetail(w) {
 export function register({ registerTool }) {
   registerTool({ id: 'timegrapher', title: 'Timegrapher', icon: '🎙️', desc: 'Experimental: listen to the tick', panel: 'timegrapher', group: 'accuracy', show: render, hide: () => { const s = $('tg-stage'); if (s) { s.remove(); document.body.classList.remove('tg-stage-open'); } if (mode !== 'off') stop(); }, order: 70 });
   detailExtras.push(tgDetail);
+  onLockChange(() => { if (mode === 'off' && !$('tg-stage') && $('tool-timegrapher-body')?.childElementCount) render(); });
 }

@@ -2,12 +2,13 @@
 //  • Insurance — A4: details, serial number, value history with dates, insurance photos, list of documents.
 //  • Photo album — 21 × 21 cm square pages (a common photo-book size): cover, story, details, accuracy, wear,
 //    map, value history, then every gallery with large photos. Upload the PDF to a photo-book printer.
+import { toDate, isoDay } from './dates.js';
 import * as store from './store.js';
 import { toast } from './ui.js';
 import { photoDataUrl } from './photos.js';
 import { getWatch, money, movementLabel, daysWorn } from './collection.js';
 import { featuresOf, featureLabel, categoryLabel, valueInfo, serviceInfo, placesOf, HOW_ACQUIRED, WHY_BOUGHT } from './model.js';
-import { accuracyData } from './accuracyui.js';
+import { accuracyData, limitsFor } from './accuracyui.js';
 import { fmtRate } from './accuracy.js';
 import { galleriesForAlbum } from './galleries.js';
 import { INS_SLOTS } from './watchdocs.js';
@@ -15,7 +16,7 @@ import { shareOrDownload } from './backup.js';
 import { APP_NAME } from './config.js';
 
 const d = () => store.get();
-const fmtD = (s) => (s ? new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+const fmtD = (s) => (s ? toDate(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
 // The built-in PDF font covers Western European text; leave out emoji and other symbols it can't draw.
 const clean = (s) => String(s ?? '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-')
   .replace(/−/g, '-').replace(/[^\x20-\x7E\xA0-\xFF\n€]/g, '').replace(/ {2,}/g, ' ').trim();
@@ -92,7 +93,7 @@ function drawRateChart(doc, x, y, w, h, w0) {
   const pts = a.points;
   doc.setDrawColor(220, 220, 220); doc.setLineWidth(0.2); doc.rect(x, y, w, h);
   if (!pts.length) { doc.setFontSize(9); doc.setTextColor(140, 140, 140); doc.text('No readings yet', x + w / 2, y + h / 2, { align: 'center' }); return; }
-  const g = d().thresholds.green, maxR = Math.max(g * 2, ...pts.map((p) => Math.abs(p.rate))) * 1.15;
+  const g = limitsFor(w0).green, maxR = Math.max(g * 2, ...pts.map((p) => Math.abs(p.rate))) * 1.15;
   const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
   const X = (t) => x + 4 + (t1 > t0 ? (t - t0) / (t1 - t0) : 0.5) * (w - 8), Y = (r) => y + h / 2 - (r / maxR) * (h / 2 - 3);
   doc.setFillColor(225, 245, 235); doc.rect(x, Y(g), w, Y(-g) - Y(g), 'F');
@@ -221,7 +222,7 @@ export async function insurancePdf(w0) {
       for (const [id, cap] of ids) out.image(await photo(id), { maxH: 95, caption: cap });
     }
     footerFor(label)(doc, out.st.page);
-    await save(doc, `${fileBase(w)}-insurance-${new Date().toISOString().slice(0, 10)}.pdf`, `${w.name} insurance`);
+    await save(doc, `${fileBase(w)}-insurance-${isoDay()}.pdf`, `${w.name} insurance`);
   } catch (e) { toast(e.message || 'Could not make the PDF'); }
 }
 

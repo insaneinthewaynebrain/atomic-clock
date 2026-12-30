@@ -112,7 +112,7 @@ async function loadWeather(p) {
   const key = `${p.lat.toFixed(2)},${p.lon.toFixed(2)}`;
   if (wxCache && wxCache.key === key && Date.now() - wxCache.at < 30 * 60000) return wxCache.data;
   const url = 'https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
-    latitude: p.lat.toFixed(4), longitude: p.lon.toFixed(4), timezone: 'auto', forecast_days: '1', wind_speed_unit: 'mph',
+    latitude: p.lat.toFixed(2), longitude: p.lon.toFixed(2), timezone: 'auto', forecast_days: '1', wind_speed_unit: 'mph',
     current: 'temperature_2m,apparent_temperature,weather_code,is_day',
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_probability_max,uv_index_max,wind_gusts_10m_max',
   });

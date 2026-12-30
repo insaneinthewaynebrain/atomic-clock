@@ -1,8 +1,9 @@
 // Backup & restore (JSON file), optional photos, and the 30-day reminder.
 import * as store from './store.js';
 import { el, openModal, confirmModal, toast } from './ui.js';
-import { exportPhotos, importPhotos } from './photos.js';
+import { exportPhotos, importPhotos, deletePhoto } from './photos.js';
 import { allPhotoIds } from './collection.js';
+import { isLocked, unlock } from './lock.js';
 import { APP_NAME } from './config.js';
 
 const DAY = 86400000;
@@ -33,11 +34,14 @@ export async function shareOrDownload(blob, fname, title) {
 }
 
 async function doExport(withPhotos) {
+  if (isLocked() && !(await unlock())) return;      // a backup holds the whole collection
+  let missing = 0;
   const out = store.exportData();
   if (withPhotos) {
     toast('Preparing photos…', 4000);
-    const ids = store.get().watches.flatMap(allPhotoIds);
+    const ids = [...new Set(store.get().watches.flatMap(allPhotoIds))];
     out.photos = await exportPhotos(ids);
+    missing = ids.length - Object.keys(out.photos).length;
   }
   const blob = new Blob([JSON.stringify(out, null, withPhotos ? 0 : 2)], { type: 'application/json' });
   const ok = await shareOrDownload(blob, fileName(withPhotos), `${APP_NAME} backup`);
@@ -45,7 +49,8 @@ async function doExport(withPhotos) {
     store.get().lastBackupAt = Date.now();
     store.save();
     store.emit('backup');
-    toast('Backup ready — save it to Files or iCloud Drive');
+    if (missing) toast(`Backup made, but ${missing} photo${missing === 1 ? '' : 's'} or document${missing === 1 ? '' : 's'} couldn’t be read, so ${missing === 1 ? 'it isn’t' : 'they aren’t'} in it`, 8000);
+    else toast('Backup ready — save it to Files or iCloud Drive');
   }
 }
 
@@ -90,7 +95,7 @@ export async function snapshotOnUpdate(appVersion) {
 async function restoreSnapshot(s) {
   const ok = await confirmModal('Roll back to this copy?', `Your data goes back to how it was on ${new Date(s.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}, just before version ${s.toVersion} first opened. Anything added since then is lost. Photos aren’t affected.`, 'Roll back', true);
   if (!ok) return;
-  store.importData(JSON.parse(s.json));
+  if (!store.importData(JSON.parse(s.json)).ok) { openModal({ title: 'Couldn’t roll back', content: el('p', {}, 'This phone has no room to store that copy. Close and reopen the app to go back to what you had, free some space, then try again.'), actions: [{ label: 'OK', kind: 'primary' }] }); return; }
   toast('Rolled back');
   setTimeout(() => location.reload(), 700);
 }
@@ -101,11 +106,22 @@ export function importBackup() {
     const f = input.files && input.files[0];
     if (!f) return;
     try {
-      const obj = JSON.parse(await f.text());
+      let obj;
+      try { obj = JSON.parse(await f.text()); } catch (e) { throw new Error('That file isn’t an Atomic Clock backup, or it’s damaged.'); }
+      store.checkBackup(obj);
       const ok = await confirmModal('Replace all data?', 'Importing replaces everything in the app — watches, photos, galleries, wear history, places, alarms, timers and settings — with what’s in this backup.', 'Import', true);
       if (!ok) return;
-      const photos = store.importData(obj);
-      if (photos) { toast('Restoring photos…', 4000); await importPhotos(photos); }
+      // Photos first: if some won't fit, there is still time to stop with everything as it was.
+      if (obj.photos && Object.keys(obj.photos).length) {
+        toast('Restoring photos…', 60000);
+        const { added, failed } = await importPhotos(obj.photos);
+        if (failed) {
+          const total = Object.keys(obj.photos).length;
+          const go = await confirmModal(`${failed} of ${total} photos couldn’t be restored`, 'The phone may be short of space. If you carry on, those photos will be missing from the app; they stay safe in the backup file, so you can free some space and import it again. If you cancel, nothing in the app changes.', 'Import without them', true);
+          if (!go) { for (const id of added) await deletePhoto(id).catch(() => {}); toast('Import cancelled'); return; }
+        }
+      }
+      if (!store.importData(obj).ok) throw new Error('This phone has no room to store the backup, so it wasn’t imported. Close and reopen the app to go back to what you had, free some space, then try again.');
       toast('Backup imported');
       setTimeout(() => location.reload(), 700);
     } catch (e) {
@@ -151,7 +167,7 @@ export function backupPanel(container, appVersion) {
   });
   container.append(
     el('div', { class: 'card' },
-      el('p', {}, 'Everything you enter is stored only on this phone — nothing is sent anywhere. Export a backup now and then and save it to Files or iCloud Drive. You can import it on a new phone.'),
+      el('p', {}, 'Your watches, photos and records are stored only on this phone. Export a backup now and then and save it to Files or iCloud Drive. You can import it on a new phone.'),
       el('p', { class: 'muted small' }, d.lastBackupAt ? `Last backup: ${new Date(d.lastBackupAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}` : 'No backup made yet.'),
       el('p', { class: 'muted small' }, `The backup is one file with everything in the app${photoCount() ? `, including your ${photoCount()} photos (roughly ${Math.max(1, Math.round(photoCount() * 0.4))} MB)` : ''}. If an app or iPhone update ever goes wrong, import it here to get everything back.`),
       el('div', { class: 'actions2' },

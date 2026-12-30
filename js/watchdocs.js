@@ -1,5 +1,6 @@
 // Per-watch documents: the insurance photo checklist, the insurance PDF and the "memory book" PDF.
 // The PDFs are printable pages (Print → Save as PDF, or share the file), built on the phone; nothing is uploaded.
+import { toDate, isoDay } from './dates.js';
 import * as store from './store.js';
 import { el, confirmModal, toast } from './ui.js';
 import { addPhoto, deletePhoto, fillImg, photoDataUrl } from './photos.js';
@@ -36,8 +37,8 @@ export const memoryGalleries = [];
 
 const d = () => store.get();
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const fmtD = (s) => (s ? new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
-const fileName = (w, kind) => `${(w.name || 'watch').replace(/[^\w-]+/g, '-').replace(/-+/g, '-')}-${kind}-${new Date().toISOString().slice(0, 10)}.html`;
+const fmtD = (s) => (s ? toDate(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+const fileName = (w, kind) => `${(w.name || 'watch').replace(/[^\w-]+/g, '-').replace(/-+/g, '-')}-${kind}-${isoDay()}.html`;
 
 /* ---------- The checklist on the watch's page ---------- */
 export function insSection(w, { docButtons = true } = {}) {

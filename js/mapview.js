@@ -1,6 +1,7 @@
 // "Where it's been": a small map fitted to the watch's places, with distance travelled (an estimate),
 // and a full-screen map you can zoom and pan; tap a pin to see the photos taken there.
 // The map is an offline world outline (Natural Earth, country level) — no map service, no tracking.
+import { toDate, isoDay } from './dates.js';
 import * as store from './store.js';
 import { el, openModal, confirmModal, placeSearchModal, placeLabel, toast, searchPlaces } from './ui.js';
 import { readExif } from './exif.js';
@@ -90,7 +91,7 @@ export function addPlace(w, onChange = () => {}) {
   placeSearchModal({
     title: 'Add a place',
     onPick: (p) => {
-      (live(w).locations ||= []).push({ id: store.uid(), lat: p.lat, lng: p.lon, date: new Date().toISOString().slice(0, 10),
+      (live(w).locations ||= []).push({ id: store.uid(), lat: p.lat, lng: p.lon, date: isoDay(),
         placeName: [p.name, placeLabel(p).replace(new RegExp(`^${p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')},?\\s*`), '')].filter(Boolean).join(', '), photoIds: [] });
       store.save(); onChange(); toast(`${p.name} added`);
     },
@@ -170,7 +171,7 @@ export function openFullMap(w, onChange = () => {}) {
  */
 export function openAdd(w, onChange = () => {}) {
   let file = null, place = null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = isoDay();
   const pic = el('div', { class: 'add-pic' }, el('span', { class: 'muted' }, '📷 Add a photo (optional)'));
   const fileIn = el('input', { type: 'file', accept: 'image/*', hidden: true });
   const placeIn = el('input', { type: 'search', class: 'input', placeholder: 'Town or city', autocomplete: 'off', autocapitalize: 'words' });
@@ -199,7 +200,7 @@ export function openAdd(w, onChange = () => {}) {
     const url = URL.createObjectURL(file);
     pic.replaceChildren(el('img', { src: url, alt: '' }));
     const ex = await readExif(file).catch(() => ({}));
-    if (ex.taken) dateIn.value = new Date(ex.taken).toISOString().slice(0, 10);
+    if (ex.taken) dateIn.value = isoDay(ex.taken);
     if (ex.lat != null) {
       setPlace({ lat: ex.lat, lng: ex.lon, placeName: `${ex.lat.toFixed(3)}, ${ex.lon.toFixed(3)}` }, '📍 From the photo');
       nearestTown(ex.lat, ex.lon).then((t) => { if (t.town && place && place.lat === ex.lat) { place.placeName = [t.town, t.region].filter(Boolean).join(', '); placeIn.value = place.placeName; } }).catch(() => {});
@@ -217,7 +218,7 @@ export function openAdd(w, onChange = () => {}) {
       const loc = { id: store.uid(), lat: place.lat, lng: place.lng, date: dateIn.value || today, placeName: place.placeName, photoIds: [] };
       if (file) {
         try {
-          const id = await addToGallery(x, 'world', file, { extraMeta: { lat: place.lat, lng: place.lng, taken: Date.parse(dateIn.value) || Date.now(), town: place.placeName.split(', ')[0], region: place.placeName.split(', ').slice(1).join(', ') || null } });
+          const id = await addToGallery(x, 'world', file, { extraMeta: { lat: place.lat, lng: place.lng, taken: toDate(dateIn.value).getTime() || Date.now(), town: place.placeName.split(', ')[0], region: place.placeName.split(', ').slice(1).join(', ') || null } });
           loc.photoIds.push(id);
         } catch (e) { toast(e.message || 'Could not add the photo'); }
       }

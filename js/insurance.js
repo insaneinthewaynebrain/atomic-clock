@@ -1,6 +1,7 @@
 // Insurance list (printable / PDF) and CSV export.
 import * as store from './store.js';
 import { el, toast } from './ui.js';
+import { toDate, isoDay } from './dates.js';
 import { ownedWatches, money, movementLabel } from './collection.js';
 import { featuresOf, featureLabel, categoryLabel } from './model.js';
 import { photoDataUrl } from './photos.js';
@@ -10,8 +11,8 @@ import { isLocked, padlockTapped, onLockChange } from './lock.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const fmtD = (s) => (s ? new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
-const stamp = () => new Date().toISOString().slice(0, 10);
+const fmtD = (s) => (s ? toDate(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const stamp = () => isoDay();
 
 /* ---------- Printable insurance list ---------- */
 async function buildHtml({ serials, photos, owner }) {

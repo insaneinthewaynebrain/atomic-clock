@@ -9,7 +9,7 @@ import { initWeather, showWeather } from './weather.js';
 import { initCurrency, showCurrency } from './currency.js';
 import { initCollection, showCollection, hideCollection, bannerHooks } from './collection.js';
 import { initTools, showTools, hideTools, registerTool } from './tools.js';
-import { backupBanner, snapshotOnUpdate } from './backup.js';
+import { backupBanner, snapshotOnUpdate, exportBackup } from './backup.js';
 import { APP_NAME } from './config.js';
 import * as wrist from './wrist.js';
 import * as setting from './setting.js';
@@ -21,9 +21,10 @@ import * as galleries from './galleries.js';
 import { initLock, onLockChange } from './lock.js';
 import { initDetail } from './detail.js';
 import { renderHome } from './home.js';
+import { overrideToasts, el } from './ui.js';
 import { initBirthdays, checkBirthdays } from './birthday.js';
 
-export const APP_VERSION = '73';
+export const APP_VERSION = '74';
 
 // Feature modules that register their own tabs/tools.
 const EXTRA_MODULES = [wrist, galleries, watchdocs, setting, insurance, timegrapher, alarm];
@@ -75,6 +76,16 @@ async function init() {
   bannerHooks.push(backupBanner);
   store.on('backup', () => { if (currentTab === 'collection') showCollection(); });
 
+  // If the phone refuses to store a change, say so and keep saying so until a save works.
+  overrideToasts(() => (store.isSaved() ? null : 'Not saved — this phone has run out of room for the app'));
+  const saveWarning = () => {
+    document.getElementById('save-warning')?.remove();
+    if (store.isSaved()) return;
+    document.body.prepend(el('div', { id: 'save-warning', class: 'save-warning', role: 'alert' },
+      el('div', {}, el('b', {}, 'Your latest changes aren’t saved. '), 'The phone has run out of room for this app. Export a backup now, before you close it.'),
+      el('button', { type: 'button', class: 'btn sm', onclick: exportBackup }, 'Export')));
+  };
+  store.on('saved', saveWarning);
   snapshotOnUpdate(APP_VERSION);
   initClock();
   initTracker();

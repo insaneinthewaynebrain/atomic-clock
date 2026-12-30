@@ -130,25 +130,27 @@ export async function exportPhotos(ids) {
   return out;
 }
 
-/** Restores photos from a backup (thumbnails are rebuilt). */
+/** Restores photos from a backup (thumbnails are rebuilt). Returns the ids that are new to this phone and how many failed. */
 export async function importPhotos(map) {
-  let n = 0;
+  const added = []; let failed = 0;
   for (const [id, dataUrl] of Object.entries(map || {})) {
     try {
+      const isNew = !(await getPhoto(id));
       const full = await dataUrlToBlob(dataUrl);
       if (!full.type.startsWith('image/')) {      // a stored document (e.g. PDF): keep it as it is
         forget(id);
         await tx('readwrite', (st) => st.put({ id, full, thumb: null, added: Date.now(), mime: full.type }));
-        n++; continue;
+        if (isNew) added.push(id);
+        continue;
       }
       const img = await loadImage(full);
       const thumb = await resize(img, THUMB_PX, 0.78, full.type === 'image/png' ? 'image/png' : 'image/jpeg');
       forget(id);
       await tx('readwrite', (st) => st.put({ id, full, thumb, added: Date.now() }));
-      n++;
-    } catch (e) { console.warn('Photo import failed', id, e); }
+      if (isNew) added.push(id);
+    } catch (e) { failed++; console.warn('Photo import failed', id, e); }
   }
-  return n;
+  return { added, failed };
 }
 
 /** Small JPEG data URL (for printable lists and share cards). */

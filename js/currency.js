@@ -27,6 +27,12 @@ export function convert(amount, from, to, r = rates()) {
   return (amount / r[from]) * r[to];
 }
 
+/** Today's rate between two currencies (saved rates if offline), or null. */
+export async function rateBetween(from, to) {
+  await loadRates();
+  return convert(1, from, to);
+}
+
 export function parseAmount(s) {
   const v = parseFloat(String(s).replace(/[,\s£€$]/g, ''));
   return Number.isFinite(v) ? v : null;

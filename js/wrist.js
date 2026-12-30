@@ -2,6 +2,7 @@
 // what's on the wrist, wear history and calendar, power-reserve countdowns, service/warranty/battery reminders.
 import * as store from './store.js';
 import { now } from './time.js';
+import { toDate } from './dates.js';
 import { el, openModal, confirmModal, toast, pad, fmtDuration } from './ui.js';
 import { FORM, detailExtras, detailSections, cardLines, boxSections, ownedWatches, getWatch, openWatchDetail } from './collection.js';
 import { fillImg } from './photos.js';
@@ -34,6 +35,9 @@ const dayKey = (t) => { const x = new Date(t); return `${x.getFullYear()}-${pad(
 const isMechanical = (w) => ['automatic', 'manual', 'other', undefined, null, ''].includes(w.movement) && !!w.powerReserve;
 
 export function onWrist() { return d().wear.filter((e) => !e.off); }
+// A watch left "on" this long was probably never logged off: ask, never guess.
+const FORGOTTEN_HOURS = 36, STILL_ON_DAYS = 3;
+const looksForgotten = (e) => !e.off && Date.now() - e.on > FORGOTTEN_HOURS * HOUR;
 
 /** Every calendar day a wear entry covers. */
 function entryDays(e) {
@@ -73,7 +77,7 @@ export function stopsAt(w) {
 
 /* ---------- Reminders ---------- */
 function addYears(dateStr, years) {
-  const x = new Date(dateStr);
+  const x = toDate(dateStr);
   x.setFullYear(x.getFullYear() + Math.floor(years));
   x.setMonth(x.getMonth() + Math.round((years % 1) * 12));
   return x.getTime();
@@ -92,13 +96,19 @@ export function reminders() {
       if (due - t < 60 * DAY) push({ key: `svc:${w.id}:${due}`, icon: '🛠️', watch: w, title: due < t ? 'Service overdue' : 'Service due soon', text: `${w.name} — ${due < t ? 'was due' : 'due'} ${fmtDate(due)} (every ${w.serviceInterval} years)` });
     }
     if (w.warrantyUntil) {
-      const end = new Date(w.warrantyUntil).getTime();
+      const end = toDate(w.warrantyUntil).getTime();
       if (end - t < 60 * DAY && t - end < 30 * DAY) push({ key: `war:${w.id}:${end}`, icon: '📄', watch: w, title: end < t ? 'Warranty has ended' : 'Warranty ending soon', text: `${w.name} — ${end < t ? 'ended' : 'ends'} ${fmtDate(end)}` });
     }
     if (w.movement === 'quartz' && w.batteryChanged) {
       const due = addYears(w.batteryChanged, Number(w.batteryInterval) || 2);
-      if (due - t < 30 * DAY) push({ key: `bat:${w.id}:${due}`, icon: '🔋', watch: w, title: due < t ? 'Battery probably due' : 'Battery due soon', text: `${w.name} — battery changed ${fmtDate(new Date(w.batteryChanged).getTime())}` });
+      if (due - t < 30 * DAY) push({ key: `bat:${w.id}:${due}`, icon: '🔋', watch: w, title: due < t ? 'Battery probably due' : 'Battery due soon', text: `${w.name} — battery changed ${fmtDate(toDate(w.batteryChanged).getTime())}` });
     }
+  }
+  for (const e of onWrist()) {
+    const w = getWatch(e.watchId);
+    if (!w || !looksForgotten(e)) continue;
+    push({ key: `wear:${e.id}`, icon: '⌚', watch: w, title: 'Still wearing it?', text: `${w.name} has been logged as on your wrist for ${fmtDuration(t - e.on)}. If you took it off, put in when, so your wear history stays right.`,
+      action: ['I took it off', () => editEntry(e)], later: ['Still on', STILL_ON_DAYS] });
   }
   if (backupDue()) out.push({ key: 'backup', icon: '💾', title: 'Time for a backup', text: 'Your watches are stored only on this phone.', action: ['Back up now', exportBackup], noSnooze: true });
   return out;
@@ -107,7 +117,7 @@ export function reminders() {
 function snooze(r) {
   const data = d();
   data.snoozed = data.snoozed || {};
-  data.snoozed[r.key] = Date.now() + 30 * DAY;
+  data.snoozed[r.key] = Date.now() + (r.later ? r.later[1] : 30) * DAY;
   store.save();
   refreshAll();
 }
@@ -120,7 +130,7 @@ function remindersCard(list) {
       el('div', { class: 'rem-body' }, el('div', { class: 'rem-title' }, r.title), el('div', { class: 'muted small' }, r.text)),
       el('div', { class: 'rem-btns' },
         r.action ? el('button', { type: 'button', class: 'btn sm', onclick: r.action[1] }, r.action[0]) : null,
-        r.noSnooze ? null : el('button', { type: 'button', class: 'btn sm', title: 'Hide for 30 days', onclick: () => snooze(r) }, 'Later')))),
+        r.noSnooze ? null : el('button', { type: 'button', class: 'btn sm', title: `Hide for ${r.later ? r.later[1] : 30} days`, onclick: () => snooze(r) }, r.later ? r.later[0] : 'Later')))),
     el('p', { class: 'muted small' }, 'Reminders show inside the app when you open it. (Phone notifications would need a server, which this app deliberately doesn’t use.)'));
 }
 
@@ -389,6 +399,12 @@ export function wristPanel(w) {
       cur ? el('button', { type: 'button', class: 'btn sm', onclick: () => { takeOff(cur); draw(); } }, 'Taken off')
         : el('button', { type: 'button', class: 'btn sm primary', onclick: () => { putOn(w); draw(); } }, 'Wear now')));
 
+    if (cur && looksForgotten(cur) && !((d().snoozed || {})[`wear:${cur.id}`] > Date.now())) {
+      box.append(el('div', { class: 'svc-hint warn' }, el('b', {}, 'Still wearing it? '), `It’s been logged as on your wrist for ${fmtDuration(Date.now() - cur.on)}.`,
+        el('div', { class: 'acc-btns' },
+          el('button', { type: 'button', class: 'btn sm', onclick: () => editEntry(cur) }, 'I took it off'),
+          el('button', { type: 'button', class: 'btn sm', onclick: () => { snooze({ key: `wear:${cur.id}`, later: ['', STILL_ON_DAYS] }); draw(); } }, 'Still on'))));
+    }
     if (isMechanical(w) && !cur) {
       const s = stopsAt(w);
       let st, cls = '';
@@ -432,9 +448,9 @@ function refreshAll() {
 /* ---------- Detail rows ---------- */
 function detailRows(w) {
   const rows = [];
-  if (w.lastService) rows.push(['Last service', fmtDate(new Date(w.lastService).getTime()) + (w.serviceInterval ? ` · next ${fmtDate(addYears(w.lastService, Number(w.serviceInterval)))}` : '')]);
-  if (w.warrantyUntil) rows.push(['Warranty', `until ${fmtDate(new Date(w.warrantyUntil).getTime())}`]);
-  if (w.movement === 'quartz' && w.batteryChanged) rows.push(['Battery changed', fmtDate(new Date(w.batteryChanged).getTime())]);
+  if (w.lastService) rows.push(['Last service', fmtDate(toDate(w.lastService).getTime()) + (w.serviceInterval ? ` · next ${fmtDate(addYears(w.lastService, Number(w.serviceInterval)))}` : '')]);
+  if (w.warrantyUntil) rows.push(['Warranty', `until ${fmtDate(toDate(w.warrantyUntil).getTime())}`]);
+  if (w.movement === 'quartz' && w.batteryChanged) rows.push(['Battery changed', fmtDate(toDate(w.batteryChanged).getTime())]);
   if (!rows.length) return null;
   return el('div', { class: 'fact-group' }, rows.map(([k, v]) => el('div', { class: 'fact' }, el('span', { class: 'fact-k' }, k), el('span', { class: 'fact-v' }, v))));
 }

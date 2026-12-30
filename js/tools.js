@@ -1,6 +1,7 @@
 // Tools tab: a grid of tools; each opens in its own panel.
 import * as store from './store.js';
-import { el, openModal } from './ui.js';
+import { el, openModal, toast } from './ui.js';
+import { rateBetween } from './currency.js';
 import { APP_NAME, CHANNEL_NAME, CHANNEL_URL } from './config.js';
 import { backupPanel } from './backup.js';
 
@@ -133,11 +134,45 @@ export function goHome() {
 /* ---------- Built-in panels: Backup & settings, About ---------- */
 const MONEY = ['GBP', 'EUR', 'USD', 'CHF', 'JPY', 'AUD', 'CAD', 'NZD', 'SGD', 'HKD', 'SEK', 'NOK', 'DKK', 'AED', 'INR', 'ZAR'];
 
+/** Everything on a watch that is an amount of money, as [object, key]. */
+function amounts() {
+  const out = [], add = (o, k) => { if (o && o[k] != null && o[k] !== '' && Number.isFinite(Number(o[k]))) out.push([o, k]); };
+  for (const w of store.get().watches) {
+    for (const k of ['purchasePrice', 'value', 'targetPrice', 'soldPrice']) add(w, k);
+    for (const v of w.valueHistory || []) add(v, 'value');
+    add(w.sale, 'price'); add(w.insurance, 'valueAmount'); add(w.insurance, 'sumInsured');
+  }
+  return out;
+}
+
+/** Changing currency: convert the amounts, or keep the numbers because they were typed in the new currency anyway. */
+async function changeMoney(to, reset) {
+  const d = store.get(), from = d.money || 'GBP', list = amounts();
+  if (to === from) return;
+  const finish = (msg, undo) => { d.money = to; store.save(); store.emit('watches'); reset(); toast(msg, 10000, { label: 'Undo', onClick: () => { undo(); d.money = from; store.save(); store.emit('watches'); reset(); } }); };
+  if (!list.length) { finish(`Prices are now in ${to}`, () => {}); return; }
+  const rate = await rateBetween(from, to);
+  openModal({
+    title: `Change ${from} to ${to}?`,
+    content: [el('p', {}, rate ? `Convert your watch prices and values at today’s rate (1 ${from} = ${Number(rate.toPrecision(4))} ${to}), or keep the same numbers and only change the currency sign?`
+      : `Exchange rates aren’t available right now, so your prices can’t be converted. You can keep the same numbers and only change the currency sign.`),
+      rate ? el('p', { class: 'muted small' }, 'Converting uses today’s rate for everything, including what you paid in the past and any sum insured.') : null],
+    actions: [{ label: 'Cancel' },
+      { label: 'Keep the numbers', onClick: () => finish(`Prices are now in ${to}`, () => {}) },
+      ...(rate ? [{ label: 'Convert', kind: 'primary', onClick: () => {
+        const before = list.map(([o, k]) => o[k]);
+        for (const [o, k] of list) o[k] = Math.round(Number(o[k]) * rate * 100) / 100;
+        finish(`Converted to ${to}`, () => list.forEach(([o, k], i) => { o[k] = before[i]; }));
+      } }] : [])],
+    onClose: reset,
+  });
+}
+
 function renderSettings() {
   const box = $('tool-settings-body');
   backupPanel(box, appVersion);
   const d = store.get();
-  const sel = el('select', { class: 'input', onchange: (e) => { d.money = e.target.value; store.save(); store.emit('watches'); } },
+  const sel = el('select', { class: 'input', onchange: (e) => changeMoney(e.target.value, () => { sel.value = store.get().money; }) },
     MONEY.map((c) => el('option', { value: c, selected: d.money === c }, c)));
   box.insertBefore(el('div', { class: 'card' },
     el('h2', { class: 'card-title' }, 'Settings'),
@@ -154,7 +189,7 @@ function renderAbout() {
       el('p', {}, 'Made with the ', el('a', { href: CHANNEL_URL, target: '_blank', rel: 'noopener', class: 'channel-link' }, `${CHANNEL_NAME} YouTube channel`), ' — come and say hello.')),
     el('div', { class: 'card' },
       el('h2', { class: 'card-title' }, 'Your data stays on your phone'),
-      el('p', {}, 'There are no accounts, no adverts and no tracking. Everything you enter — watches, photos, marks and wear history — is stored only on this device. Use Backup & settings to keep a copy safe.')),
+      el('p', {}, 'There are no accounts, no adverts and no tracking. Everything you enter — watches, photos, marks and wear history — is stored only on this device. To show the weather or name the town a photo was taken in, the app sends that spot, rounded to about 1 km, to the services listed below; your photos, watches and serial numbers are never sent. Use Backup & settings to keep a copy safe.')),
     el('div', { class: 'card' },
       el('h2', { class: 'card-title' }, 'About timing accuracy'),
       el('p', {}, 'The clock checks the time against an internet time server and shows how accurate the result is (usually within a few hundredths of a second). Accuracy depends on your connection. Watch accuracy figures, standards grades and the timegrapher are a guide for hobby use, not a certified test.')),

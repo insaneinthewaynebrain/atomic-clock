@@ -71,9 +71,17 @@ export function confirmModal(title, message, okLabel = 'OK', danger = false) {
 
 /* ---------- Toast ---------- */
 let toastTimer;
-export function toast(msg, ms = 2500) {
+let override = null;
+/** While `fn` returns a message, every toast shows that instead (e.g. nothing may say "saved" when it wasn't). */
+export function overrideToasts(fn) { override = fn; }
+/** action: { label, onClick } adds a button, e.g. Undo. */
+export function toast(msg, ms = 2500, action = null) {
   const t = document.getElementById('toast');
-  t.textContent = msg;
+  const instead = override && override();
+  if (instead) { msg = instead; ms = 6000; action = null; }
+  t.replaceChildren(msg);
+  t.classList.toggle('has-action', !!action);
+  if (action) t.append(el('button', { type: 'button', class: 'toast-btn', onclick: () => { t.classList.remove('show'); action.onClick(); } }, action.label));
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), ms);
