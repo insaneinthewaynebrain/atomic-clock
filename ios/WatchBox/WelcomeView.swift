@@ -7,27 +7,25 @@ struct WelcomeView: View {
     @State private var adding = false
     @State private var importing = false
 
-    private static let wall: [(dial: String, strap: String, back: UInt32)] = [
-        ("silver", "", 0xE4E5E8), ("orange", "", 0x3A2015), ("blue", "steel", 0xCFDCF5), ("black", "", 0xD9D9DB),
-        ("red", "", 0x4A1520), ("green", "brown", 0xD8E6DC), ("yellow", "", 0x33301C), ("sky", "steel", 0xDFEEF4),
-        ("grey", "", 0xC9CBCE), ("pink", "steel", 0x3C2427), ("purple", "", 0xDED4EF), ("white", "brown", 0x26282B),
-        ("black", "steel", 0x5A2A0A), ("navy", "", 0xE4E5E8), ("champagne", "brown", 0x2B2118), ("teal", "", 0xDDE9E8),
-    ]
+    private static let wall = ["silver", "blue", "black", "orange", "green", "white", "red", "sky", "champagne", "black", "purple", "silver",
+                               "teal", "grey", "yellow", "navy", "pink", "black", "bronze", "blue"]
 
     var body: some View {
         ZStack(alignment: .bottom) {
             Backdrop()
             GeometryReader { geo in
-                let w = geo.size.width * 1.24
-                LazyVGrid(columns: Array(repeating: GridItem(spacing: 10), count: 4), spacing: 10) {
-                    ForEach(Self.wall.indices, id: \.self) { i in
-                        let t = Self.wall[i]
-                        DrawnWatch(watch: { var x = Watch(id: "\(i)", name: ""); (x.dial, x.strap) = (t.dial, t.strap); return x }())
-                            .padding(.vertical, 8).frame(maxWidth: .infinity).frame(height: w * 0.3)
-                            .background(Color(hex: t.back), in: .rect(cornerRadius: 24)).clipShape(.rect(cornerRadius: 24))
+                let d = geo.size.width / 2.9
+                VStack(spacing: 14) {
+                    ForEach(0..<5, id: \.self) { row in
+                        HStack(spacing: 14) {
+                            ForEach(0..<4, id: \.self) { i in
+                                DrawnWatch(watch: { var x = Watch(id: "", name: ""); x.dial = Self.wall[row * 4 + i]; return x }()).frame(width: d, height: d)
+                            }
+                        }
+                        .offset(x: row % 2 == 0 ? 0 : -d * 0.5)
                     }
                 }
-                .frame(width: w).rotationEffect(.degrees(-7)).offset(x: -geo.size.width * 0.12, y: -10)
+                .frame(width: geo.size.width).offset(x: d * 0.25, y: -d * 0.2)
             }
             .ignoresSafeArea().accessibilityHidden(true)
             LinearGradient(stops: [.init(color: .clear, location: 0.2), .init(color: .black.opacity(0.95), location: 0.62), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)

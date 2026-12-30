@@ -18,7 +18,6 @@ extension Store {
         for (i, s) in list.enumerated() {
             var w = Watch(id: "\(Self.samplePrefix)\(i)", name: s.0)
             (w.dial, w.movement, w.caseSize, w.price) = (s.1, s.2, s.3, s.4)
-            w.strap = s.2 == .manual ? "Brown leather" : i % 2 == 0 ? "Black rubber" : "Steel bracelet"
             w.powerReserveHours = s.2.isQuartzRegulated ? nil : 42
             w.waterResistance = s.0.contains("Diver") ? "200 m" : "50 m"
             w.purchased = today.adding(months: -7 * (i + 1)); w.lastService = today.adding(months: -40); w.serviceEveryYears = 5

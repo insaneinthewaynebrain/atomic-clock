@@ -3,17 +3,23 @@ import SwiftUI
 @main struct WatchBoxApp: App {
     @State private var store = Store.forLaunch()
     @State private var clock = TrueTime()
-    @AppStorage("look") private var lookID = Look.ember.id
+    @AppStorage("look") private var lookID = Look.standard.id
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            Group {
+                #if DEBUG
+                if UserDefaults.standard.string(forKey: "testData") == "frame" { FramingTest() } else { RootView() }
+                #else
+                RootView()
+                #endif
+            }
                 .environment(store)
                 .environment(clock)
                 .environment(\.look, Look.named(lookID))
                 .tint(Look.named(lookID).accent)
-                .preferredColorScheme(.dark)
+                .foregroundStyle(.white).preferredColorScheme(.dark)
         }
         .onChange(of: phase, initial: true) { _, now in
             if now == .active { Task { await clock.sync() } }
@@ -21,15 +27,22 @@ import SwiftUI
     }
 }
 
-enum Tab: String, CaseIterable, Identifiable {
+enum Screen: String, CaseIterable, Identifiable {
     case today, watches, time, calendar
     var id: Self { self }
-    var title: String { rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .today: "Today"
+        case .watches: "Watches"
+        case .time: "Time check"
+        case .calendar: "Calendar"
+        }
+    }
     var icon: String {
         switch self {
-        case .today: "clock"
+        case .today: "sun.max"
         case .watches: "square.grid.2x2"
-        case .time: "waveform.path.ecg"
+        case .time: "stopwatch"
         case .calendar: "calendar"
         }
     }
@@ -37,30 +50,24 @@ enum Tab: String, CaseIterable, Identifiable {
 
 struct RootView: View {
     @Environment(Store.self) private var store
-    @State private var tab = Tab(rawValue: UserDefaults.standard.string(forKey: "startTab") ?? "") ?? .today
-    @State private var adding = false
+    @State private var screen = Screen(rawValue: UserDefaults.standard.string(forKey: "startTab") ?? "") ?? .today
 
     var body: some View {
         if store.isEmpty {
             WelcomeView()
         } else {
-            TabView(selection: $tab) {
-                ForEach(Tab.allCases) { t in
-                    NavigationStack {
-                        screen(t).toolbar(.hidden, for: .tabBar)
-                    }
-                    .tag(t)
+            TabView(selection: $screen) {
+                ForEach(Screen.allCases) { s in
+                    Tab(s.title, systemImage: s.icon, value: s) { NavigationStack { view(s) } }
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { TabBar(tab: $tab, adding: $adding) }
             .safeAreaInset(edge: .top, spacing: 0) { if store.saveFailed { SaveWarning() } }
-            .sheet(isPresented: $adding) { EditWatchView(watch: nil) }
         }
     }
 
-    @ViewBuilder private func screen(_ t: Tab) -> some View {
-        switch t {
-        case .today: TodayView(tab: $tab)
+    @ViewBuilder private func view(_ s: Screen) -> some View {
+        switch s {
+        case .today: TodayView(screen: $screen)
         case .watches: WatchesView()
         case .time: TimeView()
         case .calendar: CalendarView()

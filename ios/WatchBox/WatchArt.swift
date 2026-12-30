@@ -27,24 +27,17 @@ struct DialColour: Sendable {
     static let plain = DialColour(light: Color(hex: 0x4A4E55), dark: Color(hex: 0x0B0C0D), ink: .white)
 }
 
-/// A drawn stand-in for a watch without a photo.
+/// A drawn stand-in for a watch without a photo: just the bezel and dial, because that is what a real photo shows.
 struct DrawnWatch: View {
     var watch: Watch
     var body: some View {
         Canvas { g, size in
-            let s = min(size.width / 100, size.height / 128)
+            let s = min(size.width, size.height) / 90
             g.translateBy(x: size.width / 2, y: size.height / 2); g.scaleBy(x: s, y: s)
             let d = DialColour.of(watch)
             func circle(_ r: CGFloat) -> Path { Path(ellipseIn: CGRect(x: -r, y: -r, width: r * 2, height: r * 2)) }
             let steel = GraphicsContext.Shading.linearGradient(
                 Gradient(colors: [Color(hex: 0xF2F4F5), Color(hex: 0x8F979D), Color(hex: 0xD5DADD)]), startPoint: .init(x: -45, y: -45), endPoint: .init(x: 45, y: 45))
-            let strapText = (watch.strap ?? "").lowercased()
-            let strap: GraphicsContext.Shading = strapText.contains("brown") || strapText.contains("tan") ? .color(Color(hex: 0x7A4526))
-                : ["steel", "bracelet", "metal", "titanium", "jubilee", "oyster"].contains(where: strapText.contains) ? steel : .color(Color(hex: 0x232326))
-            for flip in [1.0, -1.0] {
-                g.fill(Path { p in p.move(to: .init(x: -20, y: -64 * flip)); p.addLine(to: .init(x: 20, y: -64 * flip)); p.addLine(to: .init(x: 25, y: -38 * flip)); p.addLine(to: .init(x: -25, y: -38 * flip)) }, with: strap)
-            }
-            g.fill(Path(roundedRect: CGRect(x: 43, y: -5, width: 6, height: 10), cornerRadius: 1.6), with: steel)
             g.fill(circle(45), with: steel)
             g.fill(circle(42), with: .color(Color(hex: 0x151517)))
             for i in 0..<60 {
@@ -67,35 +60,52 @@ struct DrawnWatch: View {
             hand(305, 16, 3.4, lume); hand(52, 25, 2.5, lume); hand(200, 28, 0.8, Color(hex: 0xFF6A1F))
             g.fill(circle(2.2), with: .color(.white))
         }
-        .aspectRatio(100 / 128, contentMode: .fit)
+        .aspectRatio(1, contentMode: .fit)
         .accessibilityHidden(true)
     }
 }
 
-/// The owner's own photo if there is one, otherwise a drawing.
+/// How a watch's picture was cropped. The same three shapes as the web app.
+enum FaceShape: String, CaseIterable, Identifiable {
+    case circle, square, rect
+    var id: Self { self }
+    var title: String { switch self { case .circle: "Round"; case .square: "Square"; case .rect: "Tall" } }
+    /// Width for a height of 1.
+    var ratio: CGFloat { self == .rect ? 0.75 : 1 }
+    func outline(_ height: CGFloat) -> AnyShape {
+        switch self {
+        case .circle: AnyShape(Circle())
+        case .square: AnyShape(RoundedRectangle(cornerRadius: height * 0.14))
+        case .rect: AnyShape(RoundedRectangle(cornerRadius: height * 0.12))
+        }
+    }
+}
+
+/// The owner's own photo if there is one, otherwise a drawing. Always takes up a square of `size`.
 struct WatchPicture: View {
     @Environment(Store.self) private var store
     @Environment(\.displayScale) private var scale
     var watch: Watch
-    var height: CGFloat
+    var size: CGFloat
     @State private var image: UIImage?
 
     private var pictureID: String? { watch.faceID ?? watch.photoIDs.first }
     private var cutOut: Bool { watch.faceID != nil && watch.faceShape == "cutout" }
-    private var corner: CGFloat {
-        guard watch.faceID != nil else { return height * 0.14 }
-        return ["square", "rect"].contains(watch.faceShape) ? height * 0.14 : height / 2
-    }
+    private var shape: FaceShape { watch.faceID == nil ? .circle : FaceShape(rawValue: watch.faceShape ?? "") ?? .circle }
 
     var body: some View {
         Group {
             if let image {
-                if cutOut { Image(uiImage: image).resizable().scaledToFit().frame(height: height) }
-                else { Image(uiImage: image).resizable().scaledToFill().frame(width: height, height: height).clipShape(.rect(cornerRadius: corner)) }
-            } else { DrawnWatch(watch: watch).frame(height: height) }
+                if cutOut { Image(uiImage: image).resizable().scaledToFit() }
+                else {
+                    Image(uiImage: image).resizable().scaledToFill().frame(width: size * shape.ratio, height: size).clipShape(shape.outline(size))
+                        .overlay { shape.outline(size).stroke(.white.opacity(0.18), lineWidth: 1) }
+                }
+            } else { DrawnWatch(watch: watch) }
         }
-        .shadow(color: .black.opacity(0.5), radius: height * 0.05, y: height * 0.04)
+        .frame(width: size, height: size)
+        .shadow(color: .black.opacity(0.55), radius: size * 0.06, y: size * 0.04)
         .accessibilityHidden(true)
-        .task(id: pictureID) { image = if let pictureID { await store.picture(pictureID, side: height * scale) } else { nil } }
+        .task(id: pictureID) { image = if let pictureID { await store.picture(pictureID, side: size * scale) } else { nil } }
     }
 }

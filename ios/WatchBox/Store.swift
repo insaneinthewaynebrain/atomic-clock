@@ -74,6 +74,8 @@ import WatchCore
     func wear(_ id: String, from: Date, to: Date = .now) -> WearSummary {
         WearSummary(saved.wears, watchID: id, from: from, to: to, now: .now, calendar: .current)
     }
+    /// When it last came off, or now if it's on the wrist.
+    func lastWorn(_ id: String) -> Date? { saved.wears.filter { $0.watchID == id }.map { $0.off ?? .now }.max() }
     func daysThisYear(_ id: String) -> Int {
         wear(id, from: Calendar.current.dateInterval(of: .year, for: .now)!.start).days.count
     }

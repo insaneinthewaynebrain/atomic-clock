@@ -41,11 +41,30 @@ struct AccuracyNote {
     }
 }
 
+struct SectionTitle: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).font(.title3.weight(.semibold)).padding(.top, 8).accessibilityAddTraits(.isHeader) }
+}
+
+/// One fact: small label, big answer, short note.
+struct Fact: View {
+    @Environment(\.look) private var look
+    var title: String, value: String, note: String?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.subheadline).opacity(0.8)
+            Text(value).font(.title2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
+            Text(note ?? " ").font(.footnote).foregroundStyle(look.accent).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .card(14).accessibilityElement(children: .combine)
+    }
+}
+
 /// Fine tick marks like a bezel, with one tall marker. `position` runs from 0 to 1.
 struct TickGauge: View {
     @Environment(\.look) private var look
     var position: Double?
-    var onWhite = false
     var body: some View {
         Canvas { g, size in
             let n = 31, step = size.width / CGFloat(n)
@@ -54,68 +73,10 @@ struct TickGauge: View {
                 let x = (CGFloat(i) + 0.5) * step, on = i == hit, middle = i == n / 2
                 let fade = 0.25 + 0.6 * (1 - abs(Double(i) - Double(n / 2)) / Double(n / 2))
                 g.stroke(Path { $0.move(to: .init(x: x, y: on ? 1 : 12)); $0.addLine(to: .init(x: x, y: middle ? size.height - 1 : size.height - 6)) },
-                         with: .color(on ? marker : (onWhite ? Color.black : .white).opacity(fade * 0.75)),
+                         with: .color(on ? look.accent : Color.white.opacity(fade * 0.75)),
                          style: .init(lineWidth: on ? 3 : 1.5, lineCap: .round))
             }
         }
         .frame(height: 38).accessibilityHidden(true)
-    }
-    private var marker: Color { onWhite ? (look == .steel ? .black : Color(hex: 0xE65C00)) : look.accent }
-}
-
-struct GaugeTile: View {
-    @Environment(\.look) private var look
-    var title: String, value: String, note: String, position: Double?
-    var white = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.subheadline)
-            Text(value).font(.title2.weight(.medium)).padding(.top, 6).lineLimit(1).minimumScaleFactor(0.6)
-            Text(note).font(.subheadline.weight(.medium)).foregroundStyle(white ? (look == .steel ? Color(hex: 0x4A4D52) : Color(hex: 0xB84700)) : look.accent)
-            Spacer(minLength: 4)
-            TickGauge(position: position, onWhite: white)
-        }
-        .foregroundStyle(white ? Color.black : .white)
-        .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(white ? AnyShapeStyle(look == .steel ? AnyShapeStyle(look.fill) : AnyShapeStyle(.white)) : AnyShapeStyle(look.card), in: .rect(cornerRadius: 28))
-        .overlay { if !white { RoundedRectangle(cornerRadius: 28).strokeBorder(look.cardEdge) } }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// The panel with the dip and grab-bar in its top edge.
-nonisolated struct NotchedPanel: Shape {
-    func path(in r: CGRect) -> Path {
-        Path { p in
-            let c: CGFloat = 40, m = r.midX, dip: CGFloat = 22
-            p.move(to: .init(x: 0, y: c)); p.addQuadCurve(to: .init(x: c, y: 0), control: .zero)
-            p.addLine(to: .init(x: m - 64, y: 0))
-            p.addCurve(to: .init(x: m, y: dip), control1: .init(x: m - 36, y: 0), control2: .init(x: m - 28, y: dip))
-            p.addCurve(to: .init(x: m + 64, y: 0), control1: .init(x: m + 28, y: dip), control2: .init(x: m + 36, y: 0))
-            p.addLine(to: .init(x: r.maxX - c, y: 0)); p.addQuadCurve(to: .init(x: r.maxX, y: c), control: .init(x: r.maxX, y: 0))
-            p.addLine(to: .init(x: r.maxX, y: r.maxY - c)); p.addQuadCurve(to: .init(x: r.maxX - c, y: r.maxY), control: .init(x: r.maxX, y: r.maxY))
-            p.addLine(to: .init(x: c, y: r.maxY)); p.addQuadCurve(to: .init(x: 0, y: r.maxY - c), control: .init(x: 0, y: r.maxY))
-            p.closeSubpath()
-        }
-    }
-}
-
-struct WeekBars: View {
-    @Environment(\.look) private var look
-    var days: [(label: String, name: String, hours: Double)]
-    var highlight: Int
-    var body: some View {
-        let top = max(days.map(\.hours).max() ?? 0, 1)
-        HStack(alignment: .bottom, spacing: 8) {
-            ForEach(days.indices, id: \.self) { i in
-                VStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 9).fill(i == highlight ? AnyShapeStyle(look.fill) : AnyShapeStyle(look.bar))
-                        .frame(height: max(6, 104 * days[i].hours / top))
-                    Text(days[i].label).font(.caption).opacity(0.8)
-                }
-                .accessibilityElement().accessibilityLabel(days[i].name).accessibilityValue("\(Int(days[i].hours.rounded())) hours")
-            }
-        }
-        .frame(height: 130, alignment: .bottom)
     }
 }

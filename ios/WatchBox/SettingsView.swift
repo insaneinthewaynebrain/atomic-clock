@@ -4,15 +4,15 @@ import WatchCore
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("look") private var lookID = Look.ember.id
+    @AppStorage("look") private var lookID = Look.standard.id
     @State private var importing = false
 
     var body: some View {
         NavigationStack {
-            Page(clearance: 24) {
-                Text("Choose your look").font(.title2.weight(.medium))
+            Page {
+                SectionTitle("Choose your look")
                 HStack(spacing: 12) { ForEach(Look.all) { choice($0) } }
-                Text("Your watches").font(.title2.weight(.medium)).padding(.top, 12)
+                SectionTitle("Your watches")
                 Button("Bring my watches from the web app") { importing = true }.buttonStyle(BigButton(quiet: true))
                 Text("In the web app, use “Export everything”, save the file, then choose it here.").font(.footnote).opacity(0.8)
                 if store.hasSamples { Button("Remove the sample watches") { dismiss(); store.removeSamples() }.buttonStyle(BigButton(quiet: true)) }
@@ -33,7 +33,7 @@ struct SettingsView: View {
                 ZStack {
                     Backdrop(glowing: true).ignoresSafeArea(edges: [])
                     VStack(spacing: 12) {
-                        DrawnWatch(watch: { var w = Watch(id: "x", name: ""); (w.dial, w.strap) = l == .steel ? ("silver", "steel") : ("black", "rubber"); return w }()).frame(height: 104)
+                        DrawnWatch(watch: { var w = Watch(id: "x", name: ""); w.dial = l == .steel ? "silver" : "black"; return w }()).frame(height: 96)
                         Capsule().fill(l.fill).frame(width: 92, height: 22)
                     }
                 }

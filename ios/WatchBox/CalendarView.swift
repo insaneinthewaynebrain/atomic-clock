@@ -1,7 +1,7 @@
 import SwiftUI
 import WatchCore
 
-/// Each day takes the colour of the watch worn longest.
+/// Each day shows the watch worn longest.
 struct CalendarView: View {
     @Environment(Store.self) private var store
     @Environment(\.look) private var look
@@ -15,44 +15,50 @@ struct CalendarView: View {
         let isNow = cal.isDate(month, equalTo: .now, toGranularity: .month)
         Page {
             HStack {
-                Text(month.formatted(.dateTime.month(.wide).year())).font(.title.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
+                Button(name(-1)) { move(-1) }.accessibilityLabel("Go to \(name(-1))")
                 Spacer()
-                Button("Earlier month", systemImage: "chevron.left") { move(-1) }.labelStyle(.iconOnly).frame(width: 44, height: 44)
-                Button("Later month", systemImage: "chevron.right") { move(1) }.labelStyle(.iconOnly).frame(width: 44, height: 44).disabled(isNow)
+                Text(month.formatted(.dateTime.month(.wide).year())).font(.title2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer()
+                Button(name(1)) { move(1) }.disabled(isNow).accessibilityLabel("Go to \(name(1))")
             }
-            LazyVGrid(columns: Array(repeating: GridItem(spacing: 5), count: 7), spacing: 5) {
+            .frame(minHeight: 44)
+            LazyVGrid(columns: Array(repeating: GridItem(spacing: 4), count: 7), spacing: 8) {
                 ForEach((0..<7).map { $0 - 100 }, id: \.self) { Text(cal.veryShortStandaloneWeekdaySymbols[($0 + 100 + cal.firstWeekday - 1) % 7]).font(.caption).opacity(0.7).accessibilityHidden(true) }
                 // One list for the empty squares and the days: two lists numbered from 0 would clash and hide days.
                 ForEach(-lead..<count, id: \.self) { i in
-                    if i < 0 { Color.clear.aspectRatio(1, contentMode: .fit).accessibilityHidden(true) } else { cell(days[i], worn[i]) }
+                    if i < 0 { Color.clear.frame(height: 62).accessibilityHidden(true) } else { cell(days[i], worn[i]) }
                 }
             }
             let totals = Dictionary(grouping: worn.compactMap { $0 }, by: \.id).map { (watch: $0.value[0], days: $0.value.count) }.sorted { ($0.days, $1.watch.name) > ($1.days, $0.watch.name) }
-            VStack(alignment: .leading, spacing: 12) {
-                Text(totals.isEmpty ? "Nothing worn this month" : "Worn most").font(.title3.weight(.medium))
-                ForEach(totals, id: \.watch.id) { t in
-                    let c = DialColour.of(t.watch)
-                    HStack {
-                        Circle().fill(LinearGradient(colors: [c.light, c.dark], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 22).overlay { Circle().strokeBorder(.white.opacity(0.5)) }
-                        Text(t.watch.name); Spacer(); Text(t.days == 1 ? "1 day" : "\(t.days) days").fontWeight(.semibold)
+            SectionTitle(totals.isEmpty ? "Nothing worn this month" : "Most worn this month")
+            if !totals.isEmpty {
+                VStack(spacing: 12) {
+                    ForEach(totals, id: \.watch.id) { t in
+                        HStack(spacing: 12) {
+                            WatchPicture(watch: t.watch, size: 42)
+                            Text(t.watch.name).lineLimit(1); Spacer(); Text(t.days == 1 ? "1 day" : "\(t.days) days").fontWeight(.semibold)
+                        }
+                        .accessibilityElement(children: .combine)
                     }
-                    .accessibilityElement(children: .combine)
                 }
+                .card()
             }
-            .card()
         }
+        .navigationTitle("Calendar").navigationBarTitleDisplayMode(.inline)
     }
 
+    private func name(_ by: Int) -> String { Calendar.current.date(byAdding: .month, value: by, to: month)!.formatted(.dateTime.month(.wide)) }
     private func move(_ by: Int) { month = Calendar.current.date(byAdding: .month, value: by, to: month)! }
 
     private func cell(_ day: Date, _ watch: Watch?) -> some View {
-        let c = watch.map(DialColour.of), today = Calendar.current.isDateInToday(day)
-        return RoundedRectangle(cornerRadius: 13).fill(c?.light ?? .white.opacity(0.08)).aspectRatio(1, contentMode: .fit)
-            .overlay {
-                Text(day.formatted(.dateTime.day())).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
-                    .foregroundStyle(c?.ink ?? .white.opacity(0.65))
-            }
-            .overlay { if today { RoundedRectangle(cornerRadius: 13).strokeBorder(.white, lineWidth: 2.5) } }
-            .accessibilityElement(children: .ignore).accessibilityLabel(day.formatted(.dateTime.day().month(.wide))).accessibilityValue(watch?.name ?? "Nothing worn")
+        let today = Calendar.current.isDateInToday(day)
+        return VStack(spacing: 3) {
+            Text(day.formatted(.dateTime.day())).font(.caption.weight(today ? .bold : .medium)).monospacedDigit()
+                .foregroundStyle(today ? look.onAccent : .white.opacity(watch == nil ? 0.6 : 0.9))
+                .padding(.horizontal, 7).padding(.vertical, 1).background(today ? look.accent : .clear, in: .capsule)
+            if let watch { WatchPicture(watch: watch, size: 41) } else { Circle().fill(.white.opacity(0.07)).frame(width: 40, height: 41) }
+        }
+        .frame(maxWidth: .infinity).frame(height: 62)
+        .accessibilityElement(children: .ignore).accessibilityLabel(day.formatted(.dateTime.day().month(.wide))).accessibilityValue(watch?.name ?? "Nothing worn")
     }
 }

@@ -21,12 +21,12 @@ nonisolated final class WatchBoxUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Save"].isEnabled)
         app.textFields["Name"].tap(); app.textFields["Name"].typeText("Test Watch")
         app.buttons["Save"].tap()
-        see(app.staticTexts["Nothing on your wrist"])
+        see(app.buttons["Choose a watch"])
         app.buttons["Choose a watch"].tap()
         app.buttons.containing(.staticText, identifier: "Test Watch").firstMatch.tap()
         see(app.buttons["Take it off"])
         app.buttons["Take it off"].tap()
-        see(app.staticTexts["Nothing on your wrist"])
+        see(app.buttons["Choose a watch"])
     }
 
     @MainActor func testSwitchingLook() {
@@ -43,22 +43,37 @@ nonisolated final class WatchBoxUITests: XCTestCase {
 
     @MainActor func testCheckingTheTimeAndDeletingAWatch() {
         let app = open("sample", tab: "time")
-        see(app.buttons["Tap when its second hand is at 12"])
-        app.buttons["Tap when its second hand is at 12"].tap()
+        see(app.buttons["It’s at 12 now"])
+        app.buttons["It’s at 12 now"].tap()
         see(app.buttons["Save this check"]); picture("check"); app.buttons["Save this check"].tap()
-        app.buttons["Watches"].tap()
+        app.buttons["Watches"].firstMatch.tap()
         let tile = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Purple Dress'")).firstMatch
         for _ in 0..<4 where !tile.isHittable { app.swipeUp() }
         tile.tap()
         see(app.buttons["Put it on"])
         sleep(1); picture("watch-page"); app.swipeUp(); sleep(1); picture("watch-page-lower"); app.swipeDown()
-        app.buttons["More"].tap(); app.buttons["Delete"].tap()
+        app.buttons["Edit"].tap(); see(app.navigationBars["Edit"]); picture("edit")
+        let remove = app.buttons["Delete this watch"]
+        for _ in 0..<6 where !(remove.exists && remove.isHittable) { app.swipeUp() }
+        remove.tap()
         see(app.buttons["Delete watch"]); app.buttons["Delete watch"].tap()
         XCTAssertTrue(tile.waitForNonExistence(timeout: 8))
-        app.buttons["Calendar"].tap()
-        see(app.staticTexts["Worn most"])
+        app.buttons["Calendar"].firstMatch.tap()
+        see(app.staticTexts["Most worn this month"])
         // Every day of the month must be there, first week included.
         let first = Calendar.current.dateInterval(of: .month, for: .now)!.start
         see(app.descendants(matching: .any)[first.formatted(.dateTime.day().month(.wide))])
+    }
+
+    @MainActor func testSettingAWatchAndPhotoFraming() {
+        let app = open("sample", tab: "time")
+        app.buttons["Set a watch"].tap(); sleep(1); picture("set-a-watch")
+        app.buttons["I’ve set it"].tap()
+        see(app.staticTexts["Saved. Check it again tomorrow to see how it’s running."])
+        app.terminate()
+        let framing = open("frame")
+        see(framing.buttons["Use this picture"]); framing.images.firstMatch.pinch(withScale: 1.4, velocity: 1); sleep(1); picture("framing")
+        framing.buttons["Use this picture"].tap()
+        see(framing.staticTexts["round 800 x 800"]); sleep(1); picture("framed")
     }
 }
