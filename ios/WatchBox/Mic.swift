@@ -47,12 +47,21 @@ final class Mic {
         try session.setCategory(.playAndRecord, mode: .measurement, options: [.mixWithOthers, .defaultToSpeaker])
         try? session.setPreferredSampleRate(48000)
         try session.setActive(true)
+        try? Self.use("Bottom", in: session)     // the edge the watch is held against
         if session.isInputGainSettable { try? session.setInputGain(1) }
         let format = engine.inputNode.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw Bridge.Failure("The microphone is busy") }
         engine.inputNode.installTap(onBus: 0, bufferSize: 2048, format: format, block: Self.tap { [weak self] at, sound in self?.send(at, sound) })
         engine.prepare()
         do { try engine.start() } catch { quieten(); throw error }
+    }
+
+    /// Chooses one of the phone's own microphones by name. Does nothing when earphones are plugged in.
+    private static func use(_ name: String, in session: AVAudioSession) throws {
+        guard let phone = session.currentRoute.inputs.first(where: { $0.portType == .builtInMic }),
+              let one = phone.dataSources?.first(where: { $0.dataSourceName == name }) else { return }
+        if one.supportedPolarPatterns?.contains(.omnidirectional) == true { try one.setPreferredPolarPattern(.omnidirectional) }
+        try phone.setPreferredDataSource(one)
     }
 
     /// The tap runs on the sound system's own thread, so it only copies, then hands over.
@@ -134,6 +143,24 @@ extension Mic {
                 e.inputNode.removeTap(onBus: 0)
                 out[name] = l.text + ", from \(s.currentRoute.inputs.first.map { "\($0.portName)/\($0.selectedDataSource?.dataSourceName ?? "-")" } ?? "no input")"
             } catch { out[name] = "failed: \(error.localizedDescription)" }
+        }
+        for name in ["Bottom", "Front", "Back"] {
+            do {
+                try? s.setActive(false)
+                try s.setCategory(.playAndRecord, mode: .measurement, options: [.mixWithOthers, .defaultToSpeaker])
+                try s.setActive(true)
+                try Self.use(name, in: s)
+                let file = URL.temporaryDirectory.appending(path: "check.caf")
+                defer { try? FileManager.default.removeItem(at: file) }
+                // Apple's plain recorder, the simplest route there is. The sound is deleted straight away.
+                let r = try AVAudioRecorder(url: file, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 1])
+                r.isMeteringEnabled = true
+                let began = r.record()
+                try? await Task.sleep(for: .seconds(1.5))
+                r.updateMeters()
+                out["recorder " + name] = "started \(began), loudest \(Int(r.peakPower(forChannel: 0))) dB, using \(s.currentRoute.inputs.first?.selectedDataSource?.dataSourceName ?? "-")"
+                r.stop()
+            } catch { out["recorder " + name] = "failed: \(error.localizedDescription)" }
         }
         try? s.setCategory(.playback, options: .mixWithOthers)
         return out
