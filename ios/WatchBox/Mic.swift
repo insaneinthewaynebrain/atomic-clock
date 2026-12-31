@@ -91,7 +91,7 @@ final class Mic {
 #if DEBUG
 /// Tries the microphone each way iPhone offers and reports how loud it was. For finding faults on a real phone.
 extension Mic {
-    private final class Loudness: @unchecked Sendable {
+    private nonisolated final class Loudness: @unchecked Sendable {
         private let lock = NSLock()
         private var peak: Float = 0, count = 0
         func add(_ p: Float) { lock.withLock { peak = max(peak, p); count += 1 } }
