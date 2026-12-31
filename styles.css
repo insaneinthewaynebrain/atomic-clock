@@ -1761,3 +1761,33 @@ html.black {
 .black .slot-cushion { background: radial-gradient(70% 60% at 50% 45%, #34373a 0%, #222426 70%, #181a1b 100%); }
 .black .slides { background: radial-gradient(circle at 50% 40%, #2b3438, #0f1011); }
 .black .bday { background: radial-gradient(circle at 50% 35%, #2b343a, #050505); }
+
+/* ================= The Watch Box in 3D ================= */
+.b3-open { display: flex; align-items: center; gap: 14px; width: 100%; margin: 12px 0 0; padding: 16px 18px; text-align: left; color: var(--text); border-radius: var(--radius); border: 1px solid rgba(255,255,255,.3);
+  background: radial-gradient(120% 160% at 88% -20%, rgba(255,255,255,.26), transparent 52%), linear-gradient(150deg, #2c3034, #0b0c0d 72%); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 14px 34px rgba(0,0,0,.45); }
+.b3-open b { display: block; font-size: 18px; font-weight: 650; }
+.b3-open span span { color: var(--muted); font-size: 13.5px; }
+.b3-open i { margin-left: auto; font-style: normal; font-size: 26px; color: var(--accent-2); }
+.b3 { outline: none; position: fixed; inset: 0; z-index: 310; overflow: hidden; color: #f5f6f7; background: radial-gradient(90% 60% at 50% 42%, #24292d 0%, #101214 55%, #060708 100%); animation: b3in .35s ease-out; user-select: none; -webkit-user-select: none; }
+.b3.closing { opacity: 0; transition: opacity .26s; pointer-events: none; }
+@keyframes b3in { from { opacity: 0; } }
+.b3-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.b3-bar { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; padding: calc(var(--safe-top) + 10px) calc(14px + var(--safe-right)) 24px calc(14px + var(--safe-left)); background: linear-gradient(rgba(0,0,0,.5), transparent); pointer-events: none; }
+.b3-back { pointer-events: auto; min-height: 44px; background: rgba(255,255,255,.14); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.b3-title { position: absolute; left: 0; right: 0; text-align: center; font-size: 17px; font-weight: 650; pointer-events: none; }
+.b3-hint { position: absolute; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 30px); text-align: center; font-size: 15px; color: rgba(255,255,255,.72); pointer-events: none; opacity: 0; animation: b3hint .7s 2.6s ease-out forwards; transition: visibility .2s; }
+@keyframes b3hint { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; } }
+.b3.lifted .b3-hint, .b3.lifted .b3-dots { visibility: hidden; }
+.b3-dots { position: absolute; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 14px); display: flex; justify-content: center; gap: 7px; pointer-events: none; }
+.b3-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.3); } .b3-dots i.on { background: #fff; }
+.b3-sheet { position: absolute; left: 50%; bottom: calc(var(--safe-bottom) + 14px); width: min(440px, calc(100% - 28px)); padding: 18px 18px 16px; text-align: center; border-radius: 30px; border: 1px solid rgba(255,255,255,.18);
+  background: rgba(28,30,33,.62); backdrop-filter: blur(26px) saturate(1.4); -webkit-backdrop-filter: blur(26px) saturate(1.4); box-shadow: 0 24px 60px rgba(0,0,0,.55); transform: translate(-50%, 130%); opacity: 0; visibility: hidden; transition: transform .5s cubic-bezier(.2,.9,.25,1), opacity .3s, visibility 0s .5s; }
+.b3.lifted .b3-sheet { transform: translate(-50%, 0); opacity: 1; visibility: visible; transition: transform .55s cubic-bezier(.2,.9,.25,1) .12s, opacity .3s .12s; }
+.b3-brand { font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #b9bec6; }
+.b3-name { font-size: 25px; font-weight: 700; line-height: 1.15; margin-top: 3px; }
+.b3-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 22px; margin: 13px 0 15px; }
+.b3-facts div { display: grid; } .b3-facts b { font-size: 16px; font-variant-numeric: tabular-nums; } .b3-facts span { font-size: 12px; color: #a9aeb6; }
+.b3-btns { display: flex; align-items: center; gap: 10px; } .b3-btns .btn { flex: 1; min-height: 50px; } .b3-btns .icon-btn { width: 50px; height: 50px; border-radius: 50%; font-size: 24px; background: rgba(255,255,255,.12); color: #fff; }
+.b3-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (orientation: landscape) and (max-height: 560px) { .b3-sheet { left: auto; right: calc(16px + var(--safe-right)); width: 300px; transform: translate(0, 130%); } .b3.lifted .b3-sheet { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .b3, .b3-hint { animation: none; opacity: 1; } .b3-sheet, .b3.lifted .b3-sheet { transition: none; } }

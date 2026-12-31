@@ -1,6 +1,7 @@
 // Watch Box tab: every watch you own (no limit), wishlist, sold/traded. Shared watch records with the tracker.
 // Wear tracking (on the wrist, power reserve, wear calendar) is added by wrist.js through the hooks below.
 import * as store from './store.js';
+import { native } from './native.js';
 import { el, openModal, confirmModal, toast } from './ui.js';
 import { isoDay } from './dates.js';
 import { addPhoto, deletePhoto, fillImg, photoUrl } from './photos.js';
@@ -768,6 +769,10 @@ export function render() {
   box.append(tabs);
 
   const owned = view.tab === 'owned';
+  if (owned && native) box.append(el('button', { type: 'button', class: 'b3-open', onclick: () => {
+    window.DeviceOrientationEvent?.requestPermission?.().catch(() => {});   // iPhone only allows asking during the tap itself
+    import('./box3d.js').then((m) => m.openBox3d()).catch((e) => toast(e.message || 'The 3D box couldn’t be opened'));
+  } }, el('span', {}, el('b', {}, 'Open your box'), el('span', {}, 'Lift out a watch and turn it in your hand')), el('i', { 'aria-hidden': 'true' }, '›')));
   const list = data.watches.filter((w) => (w.status || 'owned') === view.tab);
   if (!SORTS.some(([v]) => v === view.sort)) view.sort = 'newest';
 

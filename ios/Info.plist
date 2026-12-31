@@ -10,6 +10,8 @@
 	<string>So only you can open your Watch Box.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>For your local weather and sunrise, and to note where a watch photo was taken.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>So the light moves across your watch box as you tilt the phone.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>So the timegrapher can hear your watch tick, and to listen for snoring if you ask it to. Nothing is recorded.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

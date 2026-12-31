@@ -159,6 +159,10 @@ extension Bridge: WKUIDelegate, WKNavigationDelegate {
     func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
         origin.protocol == WebApp.scheme ? .grant : .deny // the iPhone still asks the person itself, once
     }
+    /// Tilting the phone moves the light in the 3D box.
+    func webView(_ webView: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void) {
+        decisionHandler(origin.protocol == WebApp.scheme ? .grant : .deny)
+    }
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let u = action.request.url, ["https", "http"].contains(u.scheme) { UIApplication.shared.open(u) }
         return nil
