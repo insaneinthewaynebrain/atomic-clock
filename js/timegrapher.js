@@ -342,8 +342,9 @@ function watchMic() {
     if (ctx !== mine || heard) return;
     const call = await native?.call('mic.busy').catch(() => false);
     stop(); renderWizard();
-    setStatus(call ? 'Your phone is on a call, and iPhone keeps the microphone for that. End the call, then start again.'
-      : 'The phone is sending silence instead of sound. Something else may be using the microphone: end any call, voice chat or screen sharing, then start again.', 'bad');
+    const why = (call ? 'Your phone is on a call, and iPhone keeps the microphone for that. End the call, then start again.'
+      : 'The phone is sending silence instead of sound. Something else may be using the microphone: end any call, voice chat or screen sharing, then start again.');
+    openModal({ title: 'No sound from the microphone', content: el('p', {}, why), actions: [{ label: 'OK', kind: 'primary' }] });
   }, 2500);
 }
 
