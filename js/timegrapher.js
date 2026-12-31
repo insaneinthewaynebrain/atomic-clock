@@ -2,7 +2,7 @@
 // detects ticks and estimates rate (s/day) and beat error (ms).
 // The screen is a 4-step guide; the measurement itself runs full screen
 // (10-second countdown → 2-minute live reading → summary).
-import { settingsPath } from './native.js';
+import { settingsPath, ACCENT } from './native.js';
 import * as store from './store.js';
 import { el, toast, signed } from './ui.js';
 import { ownedWatches, getWatch, detailExtras } from './collection.js';
@@ -604,7 +604,7 @@ function drawTrace(c, ts, bph, { span = 0, from = null } = {}) {
     const x = 4 + ((t - start) / total) * (w - 8);
     const fresh = newest - t < 1.5;
     g.globalAlpha = out ? 0.25 : 1;
-    g.fillStyle = n & 1 ? '#fbbf24' : '#c9a96e';
+    g.fillStyle = n & 1 ? '#fbbf24' : ACCENT;
     const s = fresh ? 4 : 2.6;
     g.fillRect(x - s / 2, y - s / 2, s, s);
   });

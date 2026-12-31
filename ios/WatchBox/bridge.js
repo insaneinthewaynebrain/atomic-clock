@@ -14,6 +14,7 @@
   // Printing works from the insurance preview too, which is a page within the page.
   window.print = () => call('print', { html: '<!doctype html>' + document.documentElement.outerHTML, title: document.title });
   if (window !== window.top) return;
+  document.documentElement.classList.add('black');      // the app's own look: see "Black steel" in styles.css
 
   const app = window.NativeApp = { ...window.__native, call };
   delete window.__native;

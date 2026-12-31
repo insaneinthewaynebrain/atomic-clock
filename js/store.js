@@ -98,7 +98,7 @@ export function emit(topic) { (subs[topic] || []).forEach((f) => { try { f(); } 
 export function checkBackup(obj) {
   const d = obj && obj.app === 'atomic-clock' && isObj(obj.data) ? obj.data : obj;
   if (!isObj(d) || !(Array.isArray(d.watches) || Array.isArray(d.worldSlots))) {
-    throw new Error('This file is not an Atomic Clock backup.');
+    throw new Error('This file isn’t one of this app’s backups.');
   }
   return d;
 }

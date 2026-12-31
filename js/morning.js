@@ -1,6 +1,7 @@
 // The good-morning screen shown when an alarm is stopped (and when a night is ended from Bedside mode):
 // a sleep score and summary, an affirmation to match the alarm's tone, today's weather where the phone
 // is, and what to wear. Older nights open the same screen without the weather.
+import { ACCENT } from './native.js';
 import * as store from './store.js';
 import { el, openModal, pad, fetchJSON } from './ui.js';
 import { wmo, getPosition, nearestTown } from './weather.js';
@@ -23,7 +24,7 @@ export function sleepScore(n) {
   return Math.round(dur * 55 + calm * 20 + quiet * 15 + voice * 10);
 }
 const scoreWord = (s) => (s >= 85 ? 'Great night' : s >= 70 ? 'Good night' : s >= 50 ? 'Fair night' : 'Rough night');
-const scoreColour = (s) => (s >= 85 ? '#34d399' : s >= 70 ? '#c9a96e' : s >= 50 ? '#fbbf24' : '#f87171');
+const scoreColour = (s) => (s >= 85 ? '#34d399' : s >= 70 ? ACCENT : s >= 50 ? '#fbbf24' : '#f87171');
 
 function ring(score) {
   const ns = 'http://www.w3.org/2000/svg', R = 52, C = 2 * Math.PI * R;

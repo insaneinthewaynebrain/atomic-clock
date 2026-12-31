@@ -11,7 +11,7 @@ const DAY = 86400000;
 function fileName(withPhotos = true) {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
-  return `atomic-clock-${withPhotos ? 'complete' : 'data-only'}-backup-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`;
+  return `${APP_NAME.toLowerCase().replace(' ', '-')}-${withPhotos ? 'complete' : 'data-only'}-backup-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`;
 }
 
 export function download(blob, fname) {
@@ -107,7 +107,7 @@ export function importBackup() {
     if (!f) return;
     try {
       let obj;
-      try { obj = JSON.parse(await f.text()); } catch (e) { throw new Error('That file isn’t an Atomic Clock backup, or it’s damaged.'); }
+      try { obj = JSON.parse(await f.text()); } catch (e) { throw new Error('That file isn’t one of this app’s backups, or it’s damaged.'); }
       store.checkBackup(obj);
       const ok = await confirmModal('Replace all data?', 'Importing replaces everything in the app — watches, photos, galleries, wear history, places, alarms, timers and settings — with what’s in this backup.', 'Import', true);
       if (!ok) return;

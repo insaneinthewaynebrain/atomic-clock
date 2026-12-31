@@ -5,6 +5,7 @@
 import * as store from './store.js';
 import { el, openModal, toast } from './ui.js';
 import { native } from './native.js';
+import { APP_NAME } from './config.js';
 
 const d = () => store.get();
 const cfg = () => (d().boxLock ||= { enabled: false });
@@ -35,7 +36,7 @@ export async function biometricsAvailable() {
 async function registerBiometric() {
   if (native) { if (await native.call('faceid.check')) return 'iphone'; throw new Error('Not confirmed'); }
   const cred = await navigator.credentials.create({ publicKey: {
-    challenge: rand(32), rp: { name: 'Atomic Clock' },
+    challenge: rand(32), rp: { name: APP_NAME },
     user: { id: rand(16), name: 'watch-box', displayName: 'Watch Box' },
     pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
     authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
