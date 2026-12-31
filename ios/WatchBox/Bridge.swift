@@ -5,7 +5,8 @@ import WebKit
 
 /// Answers the page's requests for things only the iPhone can do. The page's half is `bridge.js`.
 final class Bridge: NSObject {
-    weak var web: WKWebView?
+    weak var web: WKWebView? { didSet { mic.web = web } }
+    private let mic = Mic()
     private let clock = TrueTime()
     private let location = Location()
     private var sharing: [String: [URL]] = [:]
@@ -65,6 +66,8 @@ final class Bridge: NSObject {
             let l = try await location.find()
             return ["lat": l.coordinate.latitude, "lon": l.coordinate.longitude, "accuracy": l.horizontalAccuracy]
         case "location.state": return location.state
+        case "mic.start": return try await mic.start()
+        case "mic.stop": mic.stop()
         case "alarm.sync":
             let items = try JSONDecoder().decode([AlarmItem].self, from: JSONSerialization.data(withJSONObject: a["items"] ?? []))
             // Locking the phone straight after setting an alarm mustn't cut this short.
@@ -172,7 +175,7 @@ extension Bridge: WKUIDelegate, WKNavigationDelegate {
         }
         #endif
     }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if webView === web { webView.reload() } }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if webView === web { mic.stop(); webView.reload() } }
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
         guard let top else { return nil }

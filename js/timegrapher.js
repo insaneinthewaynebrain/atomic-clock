@@ -2,7 +2,8 @@
 // detects ticks and estimates rate (s/day) and beat error (ms).
 // The screen is a 4-step guide; the measurement itself runs full screen
 // (10-second countdown → 2-minute live reading → summary).
-import { settingsPath, ACCENT } from './native.js';
+import { native, settingsPath, ACCENT } from './native.js';
+import { micInUse, unlockAudio, getAudio } from './countdown.js';
 import * as store from './store.js';
 import { el, toast, signed } from './ui.js';
 import { ownedWatches, getWatch, detailExtras } from './collection.js';
@@ -75,7 +76,7 @@ let startT = 0, listenFrom = 0, selectAt = 0, lastResult = null, bphChoice = 'au
 let baseline = null;          // { at, bands: [{ median, p95, p99 }], db, spikes, room }
 let baseUntil = 0, baseStarted = 0, baseLevels = [], countdownTimer = null;
 let chosen = null, selectInfo = null;
-let sampleRate = 48000, level = 0;
+let sampleRate = 48000, level = 0, heard = 0;
 let wizStep = 1, skipped = false;
 let rafId = 0, lastAnalyse = 0, lastDraw = 0, lastTickSeen = 0, wake = null;
 let finalInfo = null;         // { r, at, watchId, bph, seconds, beats, signal, baseline }
@@ -116,6 +117,7 @@ function processBlock(start, data, sr) {
   let pk = 0;
   for (let i = 0; i < data.length; i += 4) { const a = Math.abs(data[i]); if (a > pk) pk = a; }
   level = Math.max(pk, level * 0.85);
+  if (pk > 0) heard++;
   if (mode === 'baseline') baseLevels.push(pk);
   if (mode !== 'baseline' && mode !== 'listening') return;
   const attack = 1 - Math.exp(-1 / (sr * 0.0002));
@@ -303,8 +305,62 @@ async function openMic(deviceId) {
   throw last || new Error('Microphone unavailable');
 }
 
+/** Listening through the iPhone app's own microphone. `ctx` is then just a clock counted in samples. */
+async function openNative() {
+  const BLOCK = 2048;
+  let first = null, next = 0, part = new Float32Array(BLOCK), n = 0, heardAt = 0;
+  try {
+    const mic = await native.listen((at, data) => {
+      if (at < 0) { stop(); renderWizard(); setStatus('The microphone was interrupted. Please start again.', 'bad'); return; }
+      first ??= at; heardAt = performance.now();
+      let pos = at - first;
+      if (pos !== next) n = 0;                       // a gap: never join sounds from either side of it
+      for (const v of data) {
+        part[n++] = v; pos++;
+        if (n === BLOCK) { processBlock(pos - BLOCK, part, sampleRate); n = 0; }
+      }
+      next = pos;
+    });
+    sampleRate = mic.rate;
+  } catch (e) {
+    setStatus(/denied/.test(e.message) ? MIC_ERRORS.NotAllowedError : `The microphone couldn’t be started. ${e.message || ''}`, 'bad');
+    return false;
+  }
+  bands = BAND_HZ.map((f) => makeBand(f, sampleRate));
+  ctx = {
+    get currentTime() { return next / sampleRate + (heardAt ? Math.min(0.3, (performance.now() - heardAt) / 1000) : 0); },
+    close: async () => { await native.stopListening(); },
+  };
+  return true;
+}
+
+/** If the microphone opens but nothing arrives, say so instead of showing a dead bar. */
+function watchMic() {
+  const mine = ctx;
+  heard = 0;
+  setTimeout(() => {
+    if (ctx !== mine || heard) return;
+    stop(); renderWizard();
+    setStatus('The microphone opened but no sound came through. Close the app fully, open it and try again.', 'bad');
+  }, 4000);
+}
+
 async function openAudio() {
   if (ctx) return true;
+  micInUse(true);
+  if (native?.listen) {
+    if (!(await openNative())) { micInUse(false); return false; }
+    if (mode === 'off') mode = 'paused';
+    setStatus('', '');
+    startLoop(); watchMic();
+    return true;
+  }
+  const ok = await openWeb();
+  if (!ok) micInUse(false); else watchMic();
+  return ok;
+}
+
+async function openWeb() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     setStatus('This browser can’t use the microphone here. Try opening the app link in Safari.', 'bad');
     return false;
@@ -343,7 +399,12 @@ async function openAudio() {
 
 // A short two-note chime so you know from across the room that it has finished.
 function chime() {
-  if (!ctx) return;
+  if (native?.listen) {                              // the phone's microphone has to close before its speaker can play
+    stop(); unlockAudio(); navigator.vibrate?.(200);
+    setTimeout(() => { const a = getAudio(); if (a) tones(a); }, 500);
+  } else if (ctx) tones(ctx);
+}
+function tones(ctx) {
   try {
     [[880, 0], [1318.5, 0.18]].forEach(([hz, dt]) => {
       const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + 0.05 + dt;
@@ -450,7 +511,7 @@ function stop() {
   ctx = stream = node = null;
   mode = 'off';
   level = 0;
-  setSession('playback');
+  micInUse(false);
   keepAwake(false);
 }
 

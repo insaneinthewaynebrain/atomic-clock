@@ -31,6 +31,18 @@
   app.keepCopy = (k) => { key = k; wait ||= setTimeout(write, 1000); };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') write(); });
 
+  // Raw microphone sound for the timegrapher: listen(fn) calls fn(first sample's number, samples), or fn(-1) if it stops.
+  let hearing = null;
+  app.listen = async (fn) => { hearing = fn; return call('mic.start'); };
+  app.stopListening = () => { hearing = null; return call('mic.stop'); };
+  app.heard = (at, text) => {
+    if (!hearing) return;
+    if (at < 0) { hearing(-1); return; }
+    const raw = atob(text), bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    hearing(at, new Float32Array(bytes.buffer));
+  };
+
   define(navigator, 'canShare', (d) => !!d?.files?.length);
   define(navigator, 'share', async ({ files, title }) => {
     const id = await call('share.start');

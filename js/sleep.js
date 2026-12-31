@@ -11,6 +11,7 @@
 import { settingsPath } from './native.js';
 import * as store from './store.js';
 import { el, openModal, pad } from './ui.js';
+import { micInUse } from './countdown.js';
 
 const BUCKET_MS = 5 * 60 * 1000;
 const FRAME_MS = 100;
@@ -49,13 +50,14 @@ const MIC_ERRORS = {
 async function startMic() {
   if (mic) return '';
   if (!navigator.mediaDevices?.getUserMedia) return 'This browser can’t use the microphone here, so only the sleep timer is running.';
+  micInUse(true);
   try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) { /* older iOS */ }
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
       .catch(() => navigator.mediaDevices.getUserMedia({ audio: true }));
   } catch (e) {
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (x) { /* ignore */ }
+    micInUse(false);
     return MIC_ERRORS[e.name] || 'Could not use the microphone, so only the sleep timer is running.';
   }
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -81,7 +83,7 @@ export function stopMic() {
   mic.stream.getTracks().forEach((t) => t.stop());
   mic.ctx.close().catch(() => {});
   mic = null;
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older iOS */ }
+  micInUse(false);
   store.save();
 }
 

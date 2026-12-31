@@ -95,10 +95,10 @@ if (PART === 'timegrapher') await check('Timegrapher, artificial watch at +6.0 s
   const tb = ctx.createBuffer(1, Math.round(rate * 0.012), rate), td = tb.getChannelData(0); for (let i = 0; i < td.length; i++) td[i] = Math.sin(2 * Math.PI * 5200 * i / rate) * Math.exp(-i / (rate * 0.0018)) * 0.5;
   Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => dst.stream, configurable: true });
   location.hash = 'tools/timegrapher'; await wait(700); await press('Measure background');
-  await until(() => button('Start measurement') || button('Continue') || button('ready') || button('Next'), 45000, 'the background step');
+  await until(() => button('Continue →'), 45000, 'the background step');
   let next = ctx.currentTime + 0.5; const t0 = next; let n = 0;
   const feed = setInterval(() => { while (next < ctx.currentTime + 1.5) { const s = ctx.createBufferSource(); s.buffer = tb; s.connect(dst); s.start(next); n++; next = t0 + n * beat; } }, 200);
-  for (let i = 0; i < 4 && !$('#tg-stage'); i++) { const b = button('Start measurement') || button('Continue') || button('ready') || button('Next') || button('Start'); b?.click(); await wait(900); }
+  for (let i = 0; i < 4 && !$('#tg-stage'); i++) { const b = button('Start') || button('in place') || button('Continue →'); b?.click(); await wait(900); }
   await until(() => $('#tg-result .tg-r-head, #tg-result .tg-r-fail'), 160000, 'the result'); await wait(1800); clearInterval(feed); await ctx.close();
   const r = $('#tg-result'); return r.querySelector('.tg-r-fail') ? 'could not hear a tick' : `${r.querySelector('.tg-r-rate').textContent} s/day, ${[...r.querySelectorAll('.tg-r-val')].map((x) => x.textContent).join(', ')}, ${button('Saved automatically', r) ? 'saved' : 'not saved'}`;
 }, 240000);

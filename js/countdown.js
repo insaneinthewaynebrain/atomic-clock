@@ -14,8 +14,18 @@ const CIRC = 2 * Math.PI * 108;
 const $ = (id) => document.getElementById(id);
 
 /* ---------- Sound ---------- */
+/** While the microphone is in use the beeps stand aside: on iPhone, switching sound back to playback silences it. */
+let micOpen = false;
+export function micInUse(on) {
+  micOpen = on;
+  if (on && audio) audio.suspend().catch(() => {});
+  if (!on) try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older iOS */ }
+  if (!on && audio) audio.resume().catch(() => {});
+}
+
 // Must run inside a tap. Makes Web Audio play even with the iPhone's silent switch on.
 function unlockAudio() {
+  if (micOpen) return;          // “playback only” would cut the microphone off
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older iOS */ }
   try {
     if (!silentEl) { silentEl = new Audio(SILENT_WAV); silentEl.setAttribute('playsinline', ''); }
@@ -188,7 +198,7 @@ export function initCountdown() {
   try { audio = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); audio.resume().then(updateHint).catch(() => {}); } catch (e) { audio = null; }
   for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) document.addEventListener(ev, onFirstTouch, true);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && audio) audio.resume().catch(() => {}).finally(updateHint);
+    if (document.visibilityState === 'visible' && audio && !micOpen) audio.resume().catch(() => {}).finally(updateHint);
   });
   if (audio) audio.onstatechange = updateHint;
   updateHint();
