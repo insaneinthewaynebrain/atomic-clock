@@ -11,6 +11,7 @@ import { stopsAt } from './wrist.js';
 import { isLocked, onLockChange } from './lock.js';
 import { fmtDuration } from './ui.js';
 
+const TURN = 0.5;      // a photo only has a front, so a watch turns about 30° each way and no further
 const CELL_W = 1.02, CELL_D = 1.2, WALL = 0.12, DEPTH = 0.62;
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
@@ -110,6 +111,18 @@ function roundedRect(w, h, r) {
   s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
   return s;
 }
+/** A picture lying flat in the middle, with its two ends curving down over the cushion like a strap. */
+function draped(w, h) {
+  const g = new T.PlaneGeometry(w, h, 1, 60).rotateX(-Math.PI / 2), p = g.attributes.position, flat = 0.3, R = 0.24;
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getZ(i), over = Math.abs(z) - flat;
+    if (over <= 0) continue;
+    const a = Math.min(over / R, 1.45), rest = over - a * R;
+    p.setZ(i, Math.sign(z) * (flat + Math.sin(a) * R + rest * Math.cos(a))); p.setY(i, -(1 - Math.cos(a)) * R - rest * Math.sin(a));
+  }
+  g.computeVertexNormals();
+  return g;
+}
 /** A flat rounded plate whose picture fills it edge to edge. */
 function facePlate(w, h, r) {
   const g = new T.ShapeGeometry(roundedRect(w, h, r), 10), p = g.attributes.position, uv = g.attributes.uv;
@@ -173,7 +186,7 @@ export async function openBox3d({ still = false } = {}) {
     cushion: new T.MeshPhysicalMaterial({ color: 0x3a3e44, roughness: 0.95, sheen: 1, sheenRoughness: 0.4, sheenColor: new T.Color(0x7d8590), bumpMap: suede, bumpScale: 0.8 }),
     links: new T.MeshStandardMaterial({ color: 0xc4c8ce, metalness: 1, roughness: 0.3, side: T.DoubleSide }),
     rubber: new T.MeshStandardMaterial({ color: 0x111214, roughness: 0.75, side: T.DoubleSide }),
-    glass: new T.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.02, metalness: 0, envMapIntensity: 0.4, transparent: true, blending: T.AdditiveBlending, depthWrite: false }),
+    glass: new T.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.02, metalness: 0, envMapIntensity: 0.22, transparent: true, blending: T.AdditiveBlending, depthWrite: false }),
     hand: new T.MeshStandardMaterial({ color: 0xf2f4f6, metalness: 0.9, roughness: 0.25 }),
     seconds: new T.MeshStandardMaterial({ color: 0xe0442e, roughness: 0.4 }),
   };
@@ -220,15 +233,15 @@ export async function openBox3d({ still = false } = {}) {
     if (!w) return g;
     const strap = `${w.strap || ''}`, metal = /gold/i.test(w.caseMaterial || '') ? M.gold : /black|dlc|pvd|ceramic|carbon|resin/i.test(w.caseMaterial || '') ? M.dark : M.steel;
     const band = /rubber|resin|silicon|fkm/i.test(strap) ? M.rubber : /bracelet|steel|oyster|jubilee|president|titanium|metal|links/i.test(strap) ? M.links : leatherFor(strap);
-    g.add(mesh(G.band, band));
+    const stand = [mesh(G.band, band)]; g.add(stand[0]);      // our own strap, lugs and crown; hidden when the photo has the real ones
     const head = new T.Group(); head.position.y = 0.262; g.add(head); g.userData.head = head;
-    for (const x of [-0.185, 0.185]) for (const z of [-1, 1]) { const l = mesh(G.lug, metal, x, 0.052, z * 0.285); if (z < 0) l.rotation.y = Math.PI; head.add(l); }
-    const crown = mesh(G.crown, metal, 0.342, 0.055, 0); crown.rotation.z = Math.PI / 2; head.add(crown);
-    dress(w, head, metal);
+    for (const x of [-0.185, 0.185]) for (const z of [-1, 1]) { const l = mesh(G.lug, metal, x, 0.052, z * 0.285); if (z < 0) l.rotation.y = Math.PI; head.add(l); stand.push(l); }
+    const crown = mesh(G.crown, metal, 0.342, 0.055, 0); crown.rotation.z = Math.PI / 2; head.add(crown); stand.push(crown);
+    dress(w, head, metal, stand);
     return g;
   }
   /** The part you look at: the person's own picture if there is one, otherwise a drawn dial with moving hands. */
-  function dress(w, head, metal) {
+  function dress(w, head, metal, stand) {
     const dial = new T.Group(); head.add(dial);
     const flat = (geo, mat, y) => { const m = mesh(geo, mat, 0, y, 0, false); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; dial.add(m); return m; };
     const plain = () => {
@@ -254,11 +267,18 @@ export async function openBox3d({ still = false } = {}) {
         const map = drawn(Math.round(want >= 1 ? S : S * want), Math.round(want >= 1 ? S / want : S), (g, W, H) => { const k = Math.max(W / img.naturalWidth, H / img.naturalHeight); g.drawImage(img, (W - img.naturalWidth * k) / 2, (H - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k); });
         const mat = new T.MeshStandardMaterial({ map, roughness: 0.5, metalness: 0, transparent: cut, alphaTest: cut ? 0.3 : 0, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.2 });
         if (shape === 'circle') { dial.add(mesh(G.round, metal)); flat(new T.CircleGeometry(0.302, 72), mat, 0.109); dial.add(mesh(G.glass, M.glass, 0, 0.111, 0, false)); }
+        else if (cut) {
+          // A whole watch cut out of its photo: laid over the cushion, with layers underneath so its edge has some depth.
+          for (const m of stand) m.visible = false;
+          const wide = Math.min(0.74, 1.15 * want), geo = draped(wide, wide / want), side = new T.MeshStandardMaterial({ map, color: 0x6d7076, metalness: 0.5, roughness: 0.4, alphaTest: 0.5 });
+          for (let i = 0; i < 30; i++) dial.add(mesh(geo, side, 0, i * 0.0026, 0, i === 0));
+          dial.add(mesh(geo, mat, 0, 0.079, 0));
+        }
         else {
-          const h = tall ? 0.72 : 0.6, w2 = cut ? Math.min(0.66, h * want) : tall ? 0.54 : 0.6, r = tall ? 0.09 : 0.08;
-          if (!cut) dial.add(mesh(new RoundedBox(w2 + 0.045, 0.1, h + 0.045, 0.035), metal, 0, 0.055, 0));
-          flat(cut ? new T.PlaneGeometry(w2, w2 / want) : facePlate(w2, h, r), mat, 0.107);
-          if (!cut) flat(facePlate(w2, h, r), M.glass, 0.11);
+          const h = tall ? 0.72 : 0.6, w2 = tall ? 0.54 : 0.6, r = tall ? 0.09 : 0.08;
+          dial.add(mesh(new RoundedBox(w2 + 0.045, 0.1, h + 0.045, 0.035), metal, 0, 0.055, 0));
+          flat(facePlate(w2, h, r), mat, 0.107);
+          flat(facePlate(w2, h, r), M.glass, 0.11);
         }
         dirty = 3;
         return;
@@ -336,7 +356,7 @@ export async function openBox3d({ still = false } = {}) {
   };
   function lift(h) {
     if (!h?.w || h === lifted) return;
-    tapFeel(); if (!lifted) spin = { x: 0, y: calm ? 0 : -1.1, vx: 0, vy: 0 }; else spin = { x: 0, y: -0.7, vx: 0, vy: 0 };
+    tapFeel(); if (!lifted) spin = { x: 0, y: calm ? 0 : -TURN, vx: 0, vy: 0 }; else spin = { x: 0, y: -0.7, vx: 0, vy: 0 };
     lifted = h;
     root.classList.add('lifted');
     const w = h.w;
@@ -370,7 +390,7 @@ export async function openBox3d({ still = false } = {}) {
     const dx = e.clientX - down.px, dy = e.clientY - down.py; down.px = e.clientX; down.py = e.clientY;
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.moved = true;
     if (!down.moved) return;
-    if (lifted) { spin.y += dx * 0.011; spin.x = clamp(spin.x + dy * 0.008, -1.1, 1.1); spin.vy = dx * 0.011; }
+    if (lifted) { spin.y = clamp(spin.y + dx * 0.009, -TURN, TURN); spin.x = clamp(spin.x + dy * 0.007, -TURN, TURN); spin.vy = dx * 0.011; }
     else { drag.x = clamp(drag.x + dx * 0.004, -0.75, 0.75); drag.y = clamp(drag.y + dy * 0.003, -0.28, 0.3); }
   });
   const release = (e) => {
@@ -444,7 +464,7 @@ export async function openBox3d({ still = false } = {}) {
     key.position.x = -2.2 - look.x * 5; key.position.z = 2.4 + look.y * 5;
     scene.environmentRotation.y = look.x * 0.9; scene.environmentRotation.x = look.y * 0.5;
 
-    if (lifted && !down) { spin.y += spin.vy; spin.vy *= 0.94; if (Math.abs(spin.vy) < 0.002) { spin.y = damp(spin.y, Math.round(spin.y / (Math.PI * 2)) * Math.PI * 2 + (calm ? 0 : Math.sin(ms / 1900) * 0.16) + tilt.x * 0.4, 2.6, dt); spin.x = damp(spin.x, tilt.y * 0.3, 2.6, dt); } }
+    if (lifted && !down) { spin.y = clamp(spin.y + spin.vy, -TURN, TURN); spin.vy *= 0.94; if (Math.abs(spin.vy) < 0.002) { spin.y = damp(spin.y, (calm ? 0 : Math.sin(ms / 1900) * 0.16) + tilt.x * 0.4, 2.6, dt); spin.x = damp(spin.x, tilt.y * 0.3, 2.6, dt); } }
     const t = Math.tan((camera.fov * Math.PI) / 360), closeUp = Math.max(0.5 / (t * camera.aspect), 0.98 / t) + 0.2;
     for (const h of holders) {
       h.up = damp(h.up, 1, calm ? 60 : 5 - h.i * 0.45, dt);
@@ -496,6 +516,6 @@ export async function openBox3d({ still = false } = {}) {
   raf = requestAnimationFrame(frame);
   root.focus({ preventScroll: true });
   // For automatic checks only.
-  return { lift: (i) => lift(holders[i]), putBack, step, turn, skip: () => { opening = 1; }, look: (x, y) => { drag = { x, y }; }, state: () => ({ page, pages: pages(), lifted: lifted?.w?.name || null, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }) };
+  return { lift: (i) => lift(holders[i]), putBack, step, turn, skip: () => { opening = 1; }, look: (x, y) => { drag = { x, y }; }, hold: (x, y) => { down = { moved: true }; spin = { x, y, vx: 0, vy: 0 }; }, state: () => ({ page, pages: pages(), lifted: lifted?.w?.name || null, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }) };
 }
 onLockChange(() => { if (isLocked()) close3d(); });
