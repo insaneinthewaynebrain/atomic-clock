@@ -1,4 +1,5 @@
 import AVFoundation
+import CallKit
 import WebKit
 
 /// The microphone as Apple means it for measuring: no noise removal, no automatic volume, every sample numbered.
@@ -8,6 +9,10 @@ final class Mic {
     private let engine = AVAudioEngine()
     private var open = false
     private var watching: [any NSObjectProtocol] = []
+    private let calls = CXCallObserver()
+
+    /// A call (FaceTime and most calling apps included) keeps the microphone: other apps are given silence.
+    var onCall: Bool { calls.calls.contains { !$0.hasEnded } }
 
     /// Starts listening and returns how many samples there are in a second, and which microphone is in use.
     func start() async throws -> [String: Any] {
@@ -82,3 +87,56 @@ final class Mic {
         ]
     }
 }
+
+#if DEBUG
+/// Tries the microphone each way iPhone offers and reports how loud it was. For finding faults on a real phone.
+extension Mic {
+    private final class Loudness: @unchecked Sendable {
+        private let lock = NSLock()
+        private var peak: Float = 0, count = 0
+        func add(_ p: Float) { lock.withLock { peak = max(peak, p); count += 1 } }
+        var text: String { lock.withLock { "\(count) pieces, loudest \(peak > 0 ? "\(Int(20 * log10(peak))) dB" : "nothing")" } }
+    }
+    private nonisolated static func meter(_ l: Loudness) -> AVAudioNodeTapBlock {
+        { buffer, _ in
+            guard let d = buffer.floatChannelData?[0] else { return }
+            var p: Float = 0
+            for i in 0..<Int(buffer.frameLength) { p = max(p, abs(d[i])) }
+            l.add(p)
+        }
+    }
+    func examine() async -> [String: Any] {
+        stop()
+        let s = AVAudioSession.sharedInstance()
+        var out: [String: Any] = [
+            "allowed": AVAudioApplication.shared.recordPermission == .granted, "muted": AVAudioApplication.shared.isInputMuted,
+            "calls": calls.calls.count, "onCall": onCall, "otherAudio": s.isOtherAudioPlaying, "silenceHint": s.secondaryAudioShouldBeSilencedHint,
+            "inputs": (s.availableInputs ?? []).map { "\($0.portName): \(($0.dataSources ?? []).map(\.dataSourceName).joined(separator: ","))" },
+        ]
+        let ways: [(String, AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)] = [
+            ("both+measurement+mix", .playAndRecord, .measurement, [.mixWithOthers, .defaultToSpeaker]),
+            ("both+measurement", .playAndRecord, .measurement, [.defaultToSpeaker]),
+            ("record+measurement", .record, .measurement, []),
+            ("record+default", .record, .default, []),
+            ("both+default", .playAndRecord, .default, [.defaultToSpeaker]),
+        ]
+        for (name, category, mode, options) in ways {
+            do {
+                try? s.setActive(false)
+                try s.setCategory(category, mode: mode, options: options)
+                try s.setActive(true)
+                let e = AVAudioEngine(), l = Loudness()
+                e.inputNode.installTap(onBus: 0, bufferSize: 2048, format: e.inputNode.outputFormat(forBus: 0), block: Self.meter(l))
+                e.prepare()
+                try e.start()
+                try? await Task.sleep(for: .seconds(1.3))
+                e.stop()
+                e.inputNode.removeTap(onBus: 0)
+                out[name] = l.text + ", from \(s.currentRoute.inputs.first.map { "\($0.portName)/\($0.selectedDataSource?.dataSourceName ?? "-")" } ?? "no input")"
+            } catch { out[name] = "failed: \(error.localizedDescription)" }
+        }
+        try? s.setCategory(.playback, options: .mixWithOthers)
+        return out
+    }
+}
+#endif

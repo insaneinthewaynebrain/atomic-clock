@@ -68,6 +68,10 @@ final class Bridge: NSObject {
         case "location.state": return location.state
         case "mic.start": return try await mic.start()
         case "mic.stop": mic.stop()
+        case "mic.busy": return mic.onCall
+        #if DEBUG
+        case "mic.examine": return await mic.examine()
+        #endif
         case "alarm.sync":
             let items = try JSONDecoder().decode([AlarmItem].self, from: JSONSerialization.data(withJSONObject: a["items"] ?? []))
             // Locking the phone straight after setting an alarm mustn't cut this short.

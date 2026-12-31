@@ -338,11 +338,13 @@ async function openNative() {
 function watchMic() {
   const mine = ctx;
   heard = 0;
-  setTimeout(() => {
+  setTimeout(async () => {
     if (ctx !== mine || heard) return;
+    const call = await native?.call('mic.busy').catch(() => false);
     stop(); renderWizard();
-    setStatus('The microphone opened but no sound came through. Close the app fully, open it and try again.', 'bad');
-  }, 4000);
+    setStatus(call ? 'Your phone is on a call, and iPhone keeps the microphone for that. End the call, then start again.'
+      : 'The phone is sending silence instead of sound. Something else may be using the microphone: end any call, voice chat or screen sharing, then start again.', 'bad');
+  }, 2500);
 }
 
 async function openAudio() {
